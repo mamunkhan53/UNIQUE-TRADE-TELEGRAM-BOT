@@ -101,7 +101,8 @@ their business state changes atomically before financial operations are enabled.
 ## Production gates
 
 This foundation must not accept funds. Complete the remaining modules and tests first.
-Add append-only database grants/triggers, financial event orchestration, audit protections,
+Provision the [restricted runtime database role](docs/database-permissions.md) after
+applying the append-only ledger migration. Complete financial event orchestration, audit protections,
 administrator MFA, shared production sessions, reconciliation, and end-to-end financial event recovery tests.
 Use BSC testnet chain 97 with an explicitly configured test token; it is not mainnet USDT.
 Use an external isolated signing service, never private keys in the dashboard or database.

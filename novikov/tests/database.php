@@ -72,7 +72,7 @@ try {
 } catch (Throwable $e) {
     $failed = true;
     $driver = $e instanceof PDOException ? (int)($e->errorInfo[1] ?? 0) : 0;
-    fwrite(STDERR, "Database test failed (type " . get_class($e) . ", driver $driver). Details suppressed to protect connection information.\n");
+    fwrite(STDERR, "Database test failed (type " . get_class($e) . ", driver $driver, at " . basename($e->getFile()) . ':' . $e->getLine() . "). Details suppressed to protect connection information.\n");
 } finally {
     foreach ($workers as [$process, $pipes]) {
         if (proc_get_status($process)['running']) proc_terminate($process, 9);
