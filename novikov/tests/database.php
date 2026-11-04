@@ -4,35 +4,42 @@ require dirname(__DIR__) . '/bootstrap.php';
 
 use Novikov\Database;
 use Novikov\Finance\Ledger;
+use Novikov\Migrator;
 
-// Temporary tables shadow real tables on this connection only. Fixtures never
-// enter the application's financial records and disappear on disconnect.
+require __DIR__ . '/database-support.php';
+// All persistent fixtures live in a new random schema, never the configured
+// application's schema. No fallback to temporary or application tables.
 $checks = 0;
+$workers = [];
+$schema = 'novikov_test_' . bin2hex(random_bytes(8));
+$created = false;
+$failed = false;
 function verify(bool $ok, string $label): void {
     global $checks;
     if (!$ok) throw new RuntimeException($label);
     $checks++;
+    echo "PASS $label\n";
 }
 function reject(callable $operation, string $label): void {
     try { $operation(); } catch (DomainException) { verify(true, $label); return; }
     throw new RuntimeException($label);
 }
 try {
-    $db = Database::connect();
-    foreach (['ledger_accounts','ledger_journals','ledger_entries'] as $table) {
-        // Capture column definitions before shadowing the persistent table.
-        $columns = $db->query("SHOW COLUMNS FROM `$table`")->fetchAll();
-        $definitions = [];
-        foreach ($columns as $column) {
-            $definition = '`' . $column['Field'] . '` ' . $column['Type'];
-            $definition .= $column['Null'] === 'YES' ? ' NULL' : ' NOT NULL';
-            if ($column['Extra'] === 'auto_increment') $definition .= ' AUTO_INCREMENT PRIMARY KEY';
-            if ($column['Field'] === 'created_at') $definition .= ' DEFAULT CURRENT_TIMESTAMP(6)';
-            $definitions[] = $definition;
-        }
-        if ($table === 'ledger_journals') $definitions[] = 'UNIQUE (idempotency_key)';
-        $db->exec("CREATE TEMPORARY TABLE `$table` (" . implode(',', $definitions) . ') ENGINE=InnoDB');
-    }
+    $control = Database::connect();
+    $control->exec("CREATE DATABASE `$schema` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    $created = true;
+    $db = testConnection($schema);
+    $files = glob(dirname(__DIR__) . '/database/migrations/*.sql');
+    verify(count(Migrator::run($db)) === count($files), 'fresh migrations');
+    verify(Migrator::run($db) === [], 'migration rerun is a no-op');
+    // Simulate DDL committed before migration bookkeeping was saved.
+    $db->exec('DELETE FROM schema_migrations');
+    verify(count(Migrator::run($db)) === count($files), 'recovery after partially recorded migrations');
+    $db->exec("UPDATE schema_migrations SET checksum = REPEAT('0',64) LIMIT 1");
+    try { Migrator::run($db); throw new LogicException('Checksum mismatch accepted'); }
+    catch (RuntimeException) { verify(true, 'migration checksum mismatch rejected'); }
+    $db->exec('DELETE FROM schema_migrations');
+    Migrator::run($db);
     $db->exec("INSERT INTO ledger_accounts (id,code,normal_side,prevent_negative) VALUES (1,'test_asset','debit',1),(2,'test_user','credit',1)");
     $ledger = new Ledger($db);
     $entries = [
@@ -59,9 +66,29 @@ try {
     $ledger->post('spend','test','Fixture',$spend);
     verify(bccomp((string)$db->query("SELECT SUM(CASE WHEN side='credit' THEN amount ELSE -amount END) FROM ledger_entries WHERE account_id=2")->fetchColumn(), '0',18) === 0, 'exact depletion');
     reject(fn() => $ledger->post('spend-again','test','Fixture',$spend), 'second spend rejected');
-    echo "$checks database ledger checks passed using isolated temporary tables.\n";
+    require __DIR__ . '/database-concurrency.php';
+    require __DIR__ . '/database-constraints.php';
+    echo "$checks database checks passed in a disposable persistent schema.\n";
 } catch (Throwable $e) {
+    $failed = true;
     $driver = $e instanceof PDOException ? (int)($e->errorInfo[1] ?? 0) : 0;
     fwrite(STDERR, "Database test failed (type " . get_class($e) . ", driver $driver). Details suppressed to protect connection information.\n");
-    exit(1);
+} finally {
+    foreach ($workers as [$process, $pipes]) {
+        if (proc_get_status($process)['running']) proc_terminate($process, 9);
+        foreach ($pipes as $pipe) fclose($pipe);
+        proc_close($process);
+    }
+    if (isset($db) && $db->inTransaction()) $db->rollBack();
+    if (isset($locker) && $locker->inTransaction()) $locker->rollBack();
+    if ($created) {
+        try {
+            $control->exec("DROP DATABASE `$schema`");
+            echo "Disposable test schema removed.\n";
+        } catch (Throwable) {
+            $failed = true;
+            fwrite(STDERR, "Cleanup failed; remove test schema $schema manually.\n");
+        }
+    }
 }
+exit($failed ? 1 : 0);

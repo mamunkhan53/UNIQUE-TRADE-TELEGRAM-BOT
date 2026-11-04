@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace Novikov\Finance;
 
 use PDO;
+use PDOException;
 use DomainException;
 use Throwable;
 
@@ -36,6 +37,24 @@ final class Ledger
         $this->db->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $this->db->beginTransaction();
         try {
+            // Claim the key first. The unique index serializes independent
+            // connections even when their account sets do not overlap.
+            $insert = $this->db->prepare('INSERT INTO ledger_journals (idempotency_key,payload_hash,reference,reason) VALUES (?,?,?,?)');
+            try {
+                $insert->execute([$key, $hash, $reference, $reason]);
+            } catch (PDOException $e) {
+                if ((int)($e->errorInfo[1] ?? 0) !== 1062) throw $e;
+                $this->db->rollBack();
+                $existing = $this->db->prepare('SELECT id,payload_hash FROM ledger_journals WHERE idempotency_key = ?');
+                $existing->execute([$key]);
+                $journal = $existing->fetch();
+                if (!$journal) throw $e;
+                if (!hash_equals($journal['payload_hash'], $hash)) {
+                    throw new DomainException('Idempotency key reused with different data.');
+                }
+                return (int)$journal['id'];
+            }
+            $journalId = (int)$this->db->lastInsertId();
             $ids = array_unique(array_column($entries, 'account'));
             sort($ids, SORT_NUMERIC);
             $accounts = [];
@@ -44,13 +63,6 @@ final class Ledger
                 $lock->execute([$id]);
                 $accounts[$id] = $lock->fetch();
                 if (!$accounts[$id]) throw new DomainException('Account not found.');
-            }
-            $existing = $this->db->prepare('SELECT id,payload_hash FROM ledger_journals WHERE idempotency_key = ?');
-            $existing->execute([$key]);
-            if ($journal = $existing->fetch()) {
-                if (!hash_equals($journal['payload_hash'], $hash)) throw new DomainException('Idempotency key reused with different data.');
-                $this->db->commit();
-                return (int)$journal['id'];
             }
             $balance = $this->db->prepare("SELECT COALESCE(SUM(CASE WHEN side = ? THEN amount ELSE -amount END),0) FROM ledger_entries WHERE account_id = ?");
             foreach ($accounts as $id => $account) {
@@ -66,13 +78,10 @@ final class Ledger
                     throw new DomainException('Insufficient available funds.');
                 }
             }
-            $insert = $this->db->prepare('INSERT INTO ledger_journals (idempotency_key,payload_hash,reference,reason) VALUES (?,?,?,?)');
-            $insert->execute([$key, $hash, $reference, $reason]);
-            $id = (int)$this->db->lastInsertId();
             $insert = $this->db->prepare('INSERT INTO ledger_entries (journal_id,account_id,side,amount) VALUES (?,?,?,?)');
-            foreach ($entries as $entry) $insert->execute([$id, $entry['account'], $entry['side'], $entry['amount']]);
+            foreach ($entries as $entry) $insert->execute([$journalId, $entry['account'], $entry['side'], $entry['amount']]);
             $this->db->commit();
-            return $id;
+            return $journalId;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $e;
