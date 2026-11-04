@@ -1,4 +1,5 @@
 #!/bin/bash
 set -e
 pnpm install --frozen-lockfile
-pnpm --filter db push
+# NOVIKOV uses the approved MySQL/MariaDB connection, not the Node starter database.
+php novikov/bin/migrate.php

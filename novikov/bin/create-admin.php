@@ -3,9 +3,9 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';
 
 // Installation-only credentials are supplied through the secret store.
-$email = getenv('ADMIN_EMAIL');
+$email = strtolower(trim(getenv('ADMIN_EMAIL') ?: ''));
 $password = getenv('ADMIN_INITIAL_PASSWORD');
-if (!$email || !filter_var($email, FILTER_VALIDATE_EMAIL) || !$password || strlen($password) < 16) {
+if (!$email || strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL) || !$password || strlen($password) < 16 || strlen($password) > 1024) {
     fwrite(STDERR, "Set ADMIN_EMAIL and ADMIN_INITIAL_PASSWORD (at least 16 characters) through secure configuration.\n");
     exit(1);
 }

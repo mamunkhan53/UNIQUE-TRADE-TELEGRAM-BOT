@@ -1,2 +1,3 @@
 - [NOVIKOV product constraints](novikov-constraints.md) — PHP with MySQL or approved MariaDB; testnet first, no fabricated balances.
 - [Database test isolation](database-test-isolation.md) — remote credentials cannot create disposable schemas; use a separate test server, not production grants.
+- [Administrator preview cookies](admin-preview-cookies.md) — the preview proxy can rewrite SameSite; retain explicit CSRF checks.

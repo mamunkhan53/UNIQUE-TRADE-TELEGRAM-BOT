@@ -1,0 +1,23 @@
+kind = "web"
+previewPath = "/"
+title = "NOVIKOV TRADE Admin"
+description = "PHP and Bootstrap administrator console, testnet-only foundation."
+version = "1.0.0"
+id = "artifacts/novikov-admin"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19308
+
+[services.development]
+run = "pnpm --filter @workspace/novikov-admin run dev"
+
+[services.production]
+build = ["php", "-l", "novikov/public/index.php"]
+run = ["php", "-d", "display_errors=0", "-S", "0.0.0.0:19308", "-t", "novikov/public", "novikov/router.php"]
+
+[services.env]
+PORT = "19308"
+BASE_PATH = "/"

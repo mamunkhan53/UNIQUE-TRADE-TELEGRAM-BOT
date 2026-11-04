@@ -1,0 +1,11 @@
+{
+  "name": "@workspace/novikov-admin",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "cd ../.. && php -d display_errors=0 -S 0.0.0.0:$PORT -t novikov/public novikov/router.php",
+    "build": "php -l ../../novikov/public/index.php",
+    "serve": "pnpm run dev",
+    "typecheck": "find ../../novikov -name '*.php' -exec php -l {} \\;"
+  }
+}
