@@ -14,7 +14,23 @@ try {
     echo "ready\n";
     flush();
     if (trim(fgets(STDIN)) !== 'go') throw new RuntimeException('Missing start signal');
-    $id = (new Novikov\Finance\Ledger($db))->post($job['key'], 'test', 'Isolated fixture', $job['entries']);
+    $ledger = new Novikov\Finance\Ledger($db);
+    if ($job['event'] ?? null) {
+        $id = $ledger->postEvent($job['key'], 'test', 'Isolated fixture', $job['entries'],
+            $job['event']['data'], function (PDO $connection, int $journal) use ($job): void {
+                $connection->prepare('UPDATE test_business SET changes=changes+1,journal_id=? WHERE id=?')
+                    ->execute([$journal, $job['event']['data']['entity']]);
+                if ($job['event']['pause'] ?? false) {
+                    echo "business-written\n";
+                    flush();
+                    // The parent kills this process at a known pre-commit point.
+                    fgets(STDIN);
+                    throw new RuntimeException('Unexpected resume');
+                }
+            });
+    } else {
+        $id = $ledger->post($job['key'], 'test', 'Isolated fixture', $job['entries']);
+    }
     echo json_encode(['status'=>'ok', 'id'=>$id, 'transaction'=>$db->inTransaction()]) . "\n";
 } catch (Throwable $e) {
     echo json_encode([

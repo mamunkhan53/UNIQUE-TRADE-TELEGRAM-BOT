@@ -14,6 +14,38 @@ final class Ledger
     /** Caller supplies balanced entries. Locks accounts in stable order. */
     public function post(string $key, string $reference, string $reason, array $entries): int
     {
+        return $this->execute($key, $reference, $reason, $entries, null, null);
+    }
+
+    /**
+     * Atomic database-only financial event. The callback runs once per committed
+     * key, on this connection, before entries are inserted. It may run again after
+     * a rollback. See docs/financial-events.md for the trusted callback contract.
+     *
+     * @param array $businessData Complete, deterministic business intent, including
+     *                           event type/version and affected entity identifiers.
+     * @param callable(PDO, int): void $changeBusinessState
+     */
+    public function postEvent(
+        string $key,
+        string $reference,
+        string $reason,
+        array $entries,
+        array $businessData,
+        callable $changeBusinessState,
+    ): int {
+        if ($businessData === []) throw new DomainException('Business event data is required.');
+        return $this->execute($key, $reference, $reason, $entries, $businessData, $changeBusinessState);
+    }
+
+    private function execute(
+        string $key,
+        string $reference,
+        string $reason,
+        array $entries,
+        ?array $businessData,
+        ?callable $changeBusinessState,
+    ): int {
         if ($key === '' || strlen($key) > 191 || $reference === '' || strlen($reference) > 191
             || trim($reason) === '' || strlen($reason) > 500 || count($entries) < 2) {
             throw new DomainException('A journal requires a key, reference, reason and balanced entries.');
@@ -32,7 +64,11 @@ final class Ledger
         }
         unset($entry);
         if (bccomp($debit, $credit, 18) !== 0) throw new DomainException('Unbalanced journal.');
-        $hash = hash('sha256', json_encode([$reference, $reason, $entries], JSON_THROW_ON_ERROR));
+        // Preserve existing standalone hashes. An event can never replay a
+        // standalone posting (or vice versa), even with identical ledger data.
+        $payload = [$reference, $reason, $entries];
+        if ($businessData !== null) $payload = ['financial-event-v1', $payload, $businessData];
+        $hash = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
         if ($this->db->inTransaction()) throw new DomainException('Ledger owns its transaction.');
         $this->db->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $this->db->beginTransaction();
@@ -76,6 +112,12 @@ final class Ledger
                 }
                 if ($account['prevent_negative'] && bccomp($next, '0', 18) < 0) {
                     throw new DomainException('Insufficient available funds.');
+                }
+            }
+            if ($changeBusinessState !== null) {
+                $changeBusinessState($this->db, $journalId);
+                if (!$this->db->inTransaction()) {
+                    throw new DomainException('Business event callback ended the transaction.');
                 }
             }
             $insert = $this->db->prepare('INSERT INTO ledger_entries (journal_id,account_id,side,amount) VALUES (?,?,?,?)');

@@ -95,14 +95,16 @@ The ledger derives balances from entries; it has no editable cached balance.
 Journal posting requires equal debits and credits, locks affected accounts in ID order,
 and rejects negative protected account balances.
 An idempotency key may only be reused for the same payload.
-The posting service owns its transaction; domain services must be designed to compose
-their business state changes atomically before financial operations are enabled.
+The posting service owns its transaction. Future domain services must use
+`Ledger::postEvent()` to commit business state and postings together; see the
+[financial-event contract](docs/financial-events.md) for retry identity, callback
+restrictions and isolated recovery tests. `post()` is accounting-only.
 
 ## Production gates
 
 This foundation must not accept funds. Complete the remaining modules and tests first.
 Provision the [restricted runtime database role](docs/database-permissions.md) after
-applying the append-only ledger migration. Complete financial event orchestration, audit protections,
+applying the append-only ledger migration. Integrate financial services with the atomic event boundary, and complete audit protections,
 administrator MFA, shared production sessions, reconciliation, and end-to-end financial event recovery tests.
 Use BSC testnet chain 97 with an explicitly configured test token; it is not mainnet USDT.
 Use an external isolated signing service, never private keys in the dashboard or database.

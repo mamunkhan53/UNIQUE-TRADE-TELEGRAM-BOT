@@ -15,14 +15,14 @@ function pair(int $a, int $b, string $amount, bool $spend = false): array {
     ];
 }
 
-function startWorker(string $schema, string $key, array $entries): array {
+function startWorker(string $schema, string $key, array $entries, ?array $event = null): array {
     $process = proc_open([PHP_BINARY, __DIR__ . '/database-worker.php'],
         [0=>['pipe','r'], 1=>['pipe','w'], 2=>['pipe','w']], $pipes);
     if (!is_resource($process)) throw new RuntimeException('Cannot start database worker');
     $worker = [$process, $pipes];
     $GLOBALS['workers'][] = $worker;
     stream_set_timeout($pipes[1], 15);
-    fwrite($pipes[0], json_encode(compact('schema','key','entries'), JSON_THROW_ON_ERROR) . "\n");
+    fwrite($pipes[0], json_encode(compact('schema','key','entries','event'), JSON_THROW_ON_ERROR) . "\n");
     verify(trim((string)fgets($pipes[1])) === 'ready', 'independent connection ready');
     return $worker;
 }

@@ -67,6 +67,7 @@ try {
     verify(bccomp((string)$db->query("SELECT SUM(CASE WHEN side='credit' THEN amount ELSE -amount END) FROM ledger_entries WHERE account_id=2")->fetchColumn(), '0',18) === 0, 'exact depletion');
     reject(fn() => $ledger->post('spend-again','test','Fixture',$spend), 'second spend rejected');
     require __DIR__ . '/database-concurrency.php';
+    require __DIR__ . '/database-events.php';
     require __DIR__ . '/database-constraints.php';
     echo "$checks database checks passed in a disposable persistent schema.\n";
 } catch (Throwable $e) {
