@@ -13,3 +13,9 @@ Start blockchain development on BSC testnet. Real-money deposits, investments an
 **Why:** Explicit financial safeguards in the user's specification.
 
 **How to apply:** Never fake transactions or returns; distinguish projections from funded settlements. Missing credentials should not prevent work on independent modules.
+
+Continue development without repeated authorization requests for routine work.
+
+**Why:** The user said, "continue the development process. No need to ask too much authorization".
+
+**How to apply:** Proceed with authorized implementation and verification. Avoid overlapping work assigned to other agents; ask only when a consequential decision or unavailable credential genuinely blocks progress.
