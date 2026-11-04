@@ -19,7 +19,11 @@ try {
                 continue;
             }
             // MySQL DDL auto-commits. Migrations are deliberately re-runnable.
-            foreach (explode(';', file_get_contents($file)) as $sql) {
+            $source = file_get_contents($file);
+            // Explicit boundaries preserve semicolons inside trigger bodies.
+            $statements = str_contains($source, '-- @statement')
+                ? explode('-- @statement', $source) : explode(';', $source);
+            foreach ($statements as $sql) {
                 if (trim($sql) !== '') $db->exec($sql);
             }
             $db->prepare('INSERT INTO schema_migrations (name,checksum) VALUES (?,?)')->execute([$name,$checksum]);
@@ -29,6 +33,7 @@ try {
         $db->query("SELECT RELEASE_LOCK('novikov_migrations')");
     }
 } catch (Throwable $e) {
-    fwrite(STDERR, "Migration failed. Check MySQL configuration and migration compatibility; no credentials are printed.\n");
+    $code = $e instanceof PDOException ? (int)($e->errorInfo[1] ?? 0) : 0;
+    fwrite(STDERR, "Migration failed (driver code $code). Check MySQL/MariaDB configuration and migration compatibility; no credentials are printed.\n");
     exit(1);
 }

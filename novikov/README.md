@@ -3,19 +3,19 @@
 ## Current delivery status
 
 This is an initial PHP foundation, **not a completed platform or a production-ready financial service**.
-Implemented: PHP autoloading, MySQL-only PDO connection, version validation, initial migration runner,
+Implemented: PHP autoloading, MySQL/MariaDB PDO connection, version validation, initial migration runner,
 ledger posting with decimal arithmetic and account locking, fee calculation, secure CLI admin creation,
 and arithmetic tests.
 
 Not yet implemented: web login and admin dashboard, Telegram handlers, deposit scanning,
 withdrawal signing, investment products and settlement, referrals, automation, KYC/AML integrations,
-full immutable-ledger database protections, and database/concurrency integration tests.
+full immutable-ledger database protections, and concurrency integration tests.
 No operational financial endpoints are exposed.
 
 ## Requirements and installation
 
-PHP 8.2+ with PDO MySQL, BCMath, and Argon2 support. MySQL 8.0+ is mandatory.
-Do not substitute PostgreSQL, SQLite, or MariaDB. Configure the values documented in
+PHP 8.2+ with PDO MySQL, BCMath, and Argon2 support. MySQL 8.0+ or MariaDB 11.8.9+ is required.
+MariaDB is explicitly approved by the project owner. Do not substitute PostgreSQL or SQLite. Configure the values documented in
 `.env.example` using environment variables; this application does not load dotenv files.
 Use a TLS-enabled MySQL connection and a trusted CA for remote hosting.
 
@@ -24,6 +24,7 @@ Use a TLS-enabled MySQL connection and a trusted CA for remote hosting.
 3. Supply `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD` through a secure secret store.
 4. Run `php novikov/bin/create-admin.php`, then remove the initial password secret.
 5. Run `php novikov/tests/run.php`.
+6. Run `php novikov/tests/database.php` for ledger integration checks using connection-local temporary tables (requires CREATE TEMPORARY TABLES permission). No test balances enter application records.
 
 The administrator has no web login yet. There is no default password.
 MySQL migrations auto-commit DDL; the runner uses an advisory lock and records checksums

@@ -16,7 +16,7 @@ final class Database
         }
         $dsn = getenv('MYSQL_DSN');
         if (!str_starts_with($dsn, 'mysql:')) {
-            throw new RuntimeException('Only MySQL is supported.');
+            throw new RuntimeException('Use a mysql: PDO DSN for MySQL or MariaDB.');
         }
         $options = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -29,8 +29,11 @@ final class Database
         }
         $pdo = new PDO($dsn, getenv('MYSQL_USER'), getenv('MYSQL_PASSWORD'), $options);
         $version = (string)$pdo->query('SELECT VERSION()')->fetchColumn();
-        if (stripos($version, 'mariadb') !== false || version_compare($version, '8.0', '<')) {
-            throw new RuntimeException('MySQL 8.0 or newer is required.');
+        $isMariaDb = stripos($version, 'mariadb') !== false;
+        $minimum = $isMariaDb ? '11.8.9' : '8.0.0';
+        if (!preg_match('/^(\d+\.\d+\.\d+)/', $version, $matches)
+            || version_compare($matches[1], $minimum, '<')) {
+            throw new RuntimeException('MySQL 8.0+ or MariaDB 11.8.9+ is required.');
         }
         $pdo->exec("SET time_zone = '+00:00'");
         return $pdo;

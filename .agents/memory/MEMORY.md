@@ -1,1 +1,1 @@
-- [NOVIKOV product constraints](novikov-constraints.md) — PHP/MySQL only; testnet first, real integrations, no fabricated balances.
+- [NOVIKOV product constraints](novikov-constraints.md) — PHP with MySQL or approved MariaDB; testnet first, no fabricated balances.
