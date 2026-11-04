@@ -1,0 +1,1 @@
+- [NOVIKOV product constraints](novikov-constraints.md) — PHP/MySQL only; testnet first, real integrations, no fabricated balances.
