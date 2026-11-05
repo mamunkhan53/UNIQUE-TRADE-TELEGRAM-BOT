@@ -36,7 +36,9 @@ final class AdminAuth
         $q = $this->db->prepare('SELECT * FROM admin_users WHERE id=?');
         $q->execute([$_SESSION['admin_id']]);
         $admin = $q->fetch();
-        if (!$admin || !$admin['active']
+        $security = $admin ? $this->mfa()->security((int)$admin['id']) : null;
+        if (!$admin || !$admin['active'] || !$security['mfa_secret'] || $security['reset_hash'] !== null
+            || (int)($_SESSION['security_version'] ?? 0) !== (int)$security['version']
             || !self::allowed($admin['role'], 'dashboard')
             || !hash_equals($_SESSION['credential'] ?? '', hash('sha256', $admin['password_hash']))
             || time() - ($_SESSION['seen'] ?? 0) >= 1800
@@ -101,8 +103,29 @@ final class AdminAuth
                 ->execute([$hash, $admin['id'], $admin['password_hash']]);
             $admin['password_hash'] = $hash;
         }
-        $this->audit((int)$admin['id'], 'login_success', 'Administrator authenticated');
-        AdminSession::establish($admin);
-        return 'ok';
+        return $this->mfa()->begin($admin);
+    }
+
+    public function mfa(): AdminMfa { return new AdminMfa($this->db, $this->secret, $this); }
+
+    public function reserveAttempts(string $identity, int $limit): bool
+    {
+        $key = hash_hmac('sha256', $identity, $this->secret);
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare('INSERT IGNORE INTO admin_login_limits VALUES (?,0,?)')->execute([$key, time()+900]);
+            $q = $this->db->prepare('SELECT * FROM admin_login_limits WHERE bucket=? FOR UPDATE');
+            $q->execute([$key]);
+            $row = $q->fetch();
+            $count = (int)$row['reset_at'] <= time() ? 0 : (int)$row['attempts'];
+            $this->db->prepare('UPDATE admin_login_limits SET attempts=?,reset_at=? WHERE bucket=?')
+                ->execute([min($count+1, $limit), $count === 0 ? time()+900 : $row['reset_at'], $key]);
+            if ($count >= $limit) $this->audit(null, 'security_throttled', 'Security verification rate limit reached');
+            $this->db->commit();
+            return $count < $limit;
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
     }
 }

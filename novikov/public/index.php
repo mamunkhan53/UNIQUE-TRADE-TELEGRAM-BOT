@@ -26,8 +26,8 @@ $stop = static function (int $status, string $message): never {
     exit;
 };
 try {
-    if (!in_array($route, ['/', '/login', '/logout', '/audit'], true)) $stop(404, 'Not found. Financial operations are not available.');
-    $allowed = $route === '/login' ? ['GET', 'POST'] : ($route === '/logout' ? ['POST'] : ['GET']);
+    if (!in_array($route, ['/', '/login', '/logout', '/audit', '/mfa', '/recovery', '/recovery-codes'], true)) $stop(404, 'Not found. Financial operations are not available.');
+    $allowed = in_array($route, ['/login', '/mfa', '/recovery'], true) ? ['GET', 'POST'] : ($route === '/logout' ? ['POST'] : ['GET']);
     if (!in_array($method, $allowed, true)) {
         header('Allow: ' . implode(', ', $allowed));
         $stop(405, 'Method not allowed.');
@@ -43,7 +43,29 @@ try {
     $error = null;
     $logs = [];
     $canAudit = $admin && AdminAuth::allowed($admin['role'], 'audit');
-    if ($route === '/login') {
+    if ($route === '/mfa' || $route === '/recovery') {
+        if ($admin) $redirect('/');
+        if (session_status() !== PHP_SESSION_ACTIVE) $redirect('/login');
+        if ($route === '/mfa' && (!isset($_SESSION['pending_id']) || time() >= $_SESSION['pending_until'])) $redirect('/login');
+        if ($method === 'POST') {
+            foreach (['code', 'email', 'token', 'password'] as $field) {
+                if (isset($_POST[$field]) && (!is_string($_POST[$field]) || strlen($_POST[$field]) > 1024)) $stop(400, 'Invalid form input.');
+            }
+            $result = $route === '/mfa'
+                ? $auth->mfa()->verify(trim($_POST['code'] ?? ''))
+                : $auth->mfa()->reset($_POST['email'] ?? '', trim($_POST['token'] ?? ''), $_POST['password'] ?? '', $_SERVER['REMOTE_ADDR'] ?? 'unknown');
+            if ($result === 'ok') {
+                if ($route === '/recovery') {
+                    AdminSession::clear();
+                    $redirect('/login');
+                }
+                $redirect(isset($_SESSION['fresh_codes']) ? '/recovery-codes' : '/');
+            }
+            http_response_code($result === 'throttled' ? 429 : 401);
+            $error = $result === 'throttled' ? 'Too many attempts. Try again in 15 minutes.' : 'Invalid or expired code, authorization, or account access. New passwords must contain at least 16 characters.';
+        }
+        $page = $route === '/mfa' ? 'mfa' : 'recovery';
+    } elseif ($route === '/login') {
         if ($admin) $redirect('/');
         // An expired session was destroyed: obtain a new anonymous token on a fresh request.
         if (session_status() !== PHP_SESSION_ACTIVE) $redirect('/login');
@@ -56,7 +78,7 @@ try {
             // Never trust client-supplied forwarding headers. Behind an unconfigured proxy
             // the source bucket is deliberately shared rather than spoofable.
             $result = $auth->login($email, $password, $_SERVER['REMOTE_ADDR'] ?? 'unknown');
-            if ($result === 'ok') $redirect('/');
+            if ($result === 'mfa') $redirect('/mfa');
             http_response_code($result === 'throttled' ? 429 : 401);
             if ($result === 'throttled') header('Retry-After: 900');
             $error = $result === 'throttled'
@@ -72,7 +94,11 @@ try {
             $auth->audit((int)$admin['id'], 'logout', 'Administrator signed out');
             $redirect('/login');
         }
-        $page = $route === '/audit' ? 'audit' : 'dashboard';
+        $page = $route === '/audit' ? 'audit' : ($route === '/recovery-codes' ? 'recovery-codes' : 'dashboard');
+        if ($page === 'recovery-codes') {
+            $codes = $_SESSION['fresh_codes'] ?? [];
+            unset($_SESSION['fresh_codes']);
+        }
         if ($page === 'audit') {
             if (!$canAudit) {
                 $auth->audit((int)$admin['id'], 'access_denied', 'Audit permission required');
@@ -83,7 +109,7 @@ try {
         }
     }
     $csrf = $_SESSION['csrf'];
-    require dirname(__DIR__) . '/views/' . ($page === 'login' ? 'login' : 'dashboard') . '.php';
+    require dirname(__DIR__) . '/views/' . (in_array($page, ['mfa', 'recovery', 'recovery-codes'], true) ? 'security' : ($page === 'login' ? 'login' : 'dashboard')) . '.php';
 } catch (Throwable $e) {
     // Do not leak DSNs, SQL, request bodies, cookies, or credentials.
     error_log('NOVIKOV admin request failed: ' . get_class($e));

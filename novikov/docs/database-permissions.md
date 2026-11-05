@@ -43,10 +43,17 @@ web server, Telegram worker or financial worker the migration credentials.
 
 The generated role allows only current application operations: journal/entry/
 account insert and read, user registration/read/profile update, administrator read/password
-rehash, login throttling, audit append/read, Telegram delivery state, and settings
+rehash/reset, MFA and account recovery state, login throttling, audit append/read, Telegram delivery state, and settings
 read. It cannot change real-money switches, manage administrators or migrations,
 delete history, grant permissions, or change schema. New features need an explicit
 permission review; never solve permission errors with schema-wide ALL grants.
+
+When upgrading an existing role after MFA migration 012, grant only SELECT,
+INSERT and UPDATE on `YOUR_SCHEMA`.`admin_security` to that role before restarting
+the console. See [administrator recovery](administrator-recovery.md) for the exact
+upgrade SQL and recovery operator procedure. Do not recreate the role or grant
+schema-wide privileges. The MFA regression suite verifies all authentication and
+recovery paths with a separate restricted-role connection.
 
 MySQL locking reads require a write privilege for SELECT FOR UPDATE. The role
 has column-level UPDATE(id) on accounts solely to permit posting locks; an

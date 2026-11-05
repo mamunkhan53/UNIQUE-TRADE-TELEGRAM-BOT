@@ -21,6 +21,7 @@ final class RuntimeGrants
             'users' => 'SELECT, INSERT, UPDATE (username, first_name, last_name)',
             'admin_users' => 'SELECT, UPDATE (password_hash)',
             'admin_login_limits' => 'SELECT, INSERT, UPDATE',
+            'admin_security' => 'SELECT, INSERT, UPDATE',
             'admin_activity_logs' => 'SELECT, INSERT',
             // FOR UPDATE needs a write privilege on supported MySQL versions.
             // The account UPDATE trigger denies all actual updates.

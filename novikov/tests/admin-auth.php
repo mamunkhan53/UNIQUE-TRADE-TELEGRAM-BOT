@@ -6,6 +6,7 @@ use Novikov\AdminAuth;
 use Novikov\AdminSession;
 use Novikov\Database;
 use Novikov\Migrator;
+use Novikov\Totp;
 
 // Requires a disposable test server with CREATE/DROP DATABASE privileges.
 // Never falls back to application tables.
@@ -14,6 +15,16 @@ $checks = 0;
 function check(bool $ok, string $message): void {
     if (!$ok) throw new RuntimeException($message);
     $GLOBALS['checks']++;
+}
+function signIn(AdminAuth $auth, string $password): string {
+    $result = $auth->login('admin@example.test', $password, '127.0.0.1');
+    if ($result !== 'mfa') return $result;
+    if (isset($_SESSION['enroll_secret'])) {
+        $result = $auth->mfa()->verify(Totp::code($_SESSION['enroll_secret'], intdiv(time(), 30)));
+        $GLOBALS['codes'] = $_SESSION['fresh_codes'];
+        return $result;
+    }
+    return $auth->mfa()->verify(array_shift($GLOBALS['codes']));
 }
 try {
     $db = Database::connect();
@@ -35,7 +46,11 @@ try {
     check(!AdminSession::csrfValid(['x']), 'Array CSRF rejected');
     check(!AdminSession::csrfValid('wrong'), 'Wrong CSRF rejected');
     check(AdminSession::csrfValid($csrf), 'Valid CSRF accepted');
-    check($auth->login(' ADMIN@EXAMPLE.TEST ', $password, '127.0.0.1') === 'ok', 'Normalized email accepted');
+    check($auth->login(' ADMIN@EXAMPLE.TEST ', $password, '127.0.0.1') === 'mfa', 'Normalized email accepted; second factor required');
+    check($auth->current() === null, 'Password alone never authenticates');
+    $secret = $_SESSION['enroll_secret'];
+    check($auth->mfa()->verify(Totp::code($secret, intdiv(time(), 30))) === 'ok', 'Enrollment confirmed');
+    $GLOBALS['codes'] = $_SESSION['fresh_codes'];
     check(session_id() !== $old, 'Session ID rotated');
     check(!AdminSession::csrfValid($csrf), 'Pre-login CSRF invalidated');
     check($auth->current()['id'] == $id, 'Authenticated identity reloaded');
@@ -52,15 +67,18 @@ try {
     check($auth->login('admin@example.test', $password, '127.0.0.1') === 'invalid', 'Disabled login denied');
     $db->exec("UPDATE admin_users SET active=1 WHERE id=$id");
     AdminSession::start('');
-    check($auth->login('admin@example.test', $password, '127.0.0.1') === 'ok', 'Re-enabled login works');
+    check(signIn($auth, $password) === 'ok', 'Re-enabled login works');
     $_SESSION['seen'] = time() - 1800;
     check($auth->current() === null, 'Idle timeout enforced');
     AdminSession::start('');
-    check($auth->login('admin@example.test', $password, '127.0.0.1') === 'ok', 'Login after timeout');
+    check(signIn($auth, $password) === 'ok', 'Login after timeout');
     $_SESSION['issued'] = time() - 28800;
     check($auth->current() === null, 'Absolute timeout enforced');
     AdminSession::start('');
-    check($auth->login('admin@example.test', $password, '127.0.0.1') === 'ok', 'Login before credential change');
+    // This assertion tests credential revocation, not attempts accumulated above.
+    // Separate rate-limit assertions below exercise the real production limits.
+    $db->exec('UPDATE admin_login_limits SET reset_at=0');
+    check(signIn($auth, $password) === 'ok', 'Login before credential change');
     $db->prepare('UPDATE admin_users SET password_hash=? WHERE id=?')->execute([password_hash('changed-password-for-test', PASSWORD_ARGON2ID), $id]);
     check($auth->current() === null, 'Password change revokes session');
     for ($i = 0; $i < 5; $i++) check($auth->login('unknown@example.test', 'bad', 'ip-' . $i) === 'invalid', 'Unknown identity is generic');

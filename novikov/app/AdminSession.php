@@ -34,6 +34,7 @@ final class AdminSession
         if (!session_regenerate_id(true)) throw new \RuntimeException('Session rotation failed');
         $_SESSION = [
             'admin_id' => $admin['id'], 'credential' => hash('sha256', $admin['password_hash']),
+            'security_version' => $admin['security_version'],
             'issued' => time(), 'seen' => time(), 'rotated' => time(),
             'csrf' => bin2hex(random_bytes(32)),
         ];

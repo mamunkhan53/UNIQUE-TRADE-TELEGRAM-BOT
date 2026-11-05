@@ -48,7 +48,7 @@ nt_document_start('Administrator sign in', $base);
             </form>
             <div class="login-access-note">
                 <?= nt_icon('shield') ?>
-                <p>No public registration. Access is limited to approved administrators. For account recovery, contact your system administrator.</p>
+                <p>No public registration. Access is limited to approved administrators. Lost your authenticator? Use a recovery code after your password. For complete account recovery, contact your system administrator, then <a href="<?= nt_e(nt_url($base, 'recovery')) ?>">redeem an operator recovery authorization</a>.</p>
             </div>
         </main>
         <footer class="login-footer">Test environment only. No real-money services are available.</footer>
