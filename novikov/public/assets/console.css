@@ -251,3 +251,41 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
   .integration-row { grid-template-columns: 28px minmax(0,1fr); }
   .integration-row .status { grid-column: 2; justify-self: start; }
 }
+/* Operations views */
+@media (max-width: 767px) { .nav-items { overflow-x: auto; padding-bottom: 6px; } .nav-item { white-space: nowrap; } }
+.ops-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; margin: 0 0 24px; }
+.ops-metric { background: var(--paper); padding: 16px 19px; margin: 0; }
+.ops-metric dt { font-family: "SFMono-Regular", Consolas, monospace; font-size: 9px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: #6e7c64; margin-bottom: 6px; }
+.ops-metric dd { margin: 0; font-family: "SFMono-Regular", Consolas, monospace; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ops-notice { border: 1px solid #bfcdbb; background: #edf1e7; color: #2f4d36; padding: 14px 17px; margin-bottom: 22px; border-radius: 4px; font-size: 12px; overflow-wrap: anywhere; }
+.ops-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: space-between; padding: 14px 22px; border-bottom: 1px solid var(--line); background: #f3f5ed; }
+.ops-search { display: flex; gap: 8px; align-items: flex-end; flex: 1 1 280px; max-width: 460px; }
+.ops-search label { display: block; font-size: 10px; font-weight: 600; margin-bottom: 4px; }
+.ops-search .form-control, .ops-form .form-control, .ops-form .form-select { min-height: 38px; padding: 7px 11px; font-size: 12px; }
+.ops-form .form-select { background-color: #fafbf6; border: 1px solid #cbd5c3; border-radius: 4px; color: var(--ink); }
+.ops-btn { border: 1px solid #294c3d; background: #294c3d; color: #f2f5e9; border-radius: 4px; padding: 7px 14px; font-size: 12px; min-height: 38px; white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; }
+.ops-btn:hover { background: #365d48; color: #f2f5e9; }
+.ops-btn.ghost { background: transparent; color: #294c3d; border-color: #cbd5c3; }
+.ops-btn.ghost:hover { background: var(--mint); color: #294c3d; }
+.ops-btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+.ops-table td { white-space: nowrap; }
+.ops-table td.ops-text { white-space: normal; overflow-wrap: anywhere; min-width: 140px; max-width: 340px; }
+.ops-table td.ops-money { font-family: "SFMono-Regular", Consolas, monospace; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: normal; }
+.ops-table th.ops-money { text-align: right; }
+.ops-table td:nth-child(2), .ops-table td:nth-child(4) { min-width: 0; max-width: none; }
+.ops-table > :not(caption) > * > * { padding: 11px 16px; }
+.ops-null { color: #9aa592; }
+.status.bad { background: #f4e7df; border-color: #caa89d; color: #853e31; }
+.status.good { background: #e3eedd; border-color: #a9c0a0; color: #2f5a36; }
+.ops-pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 22px; border-top: 1px solid var(--line); font-size: 11px; color: var(--subtle); }
+.ops-pager div { display: flex; gap: 8px; }
+.ops-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 22px; margin-top: 24px; }
+.ops-form { padding: 20px 22px; }
+.ops-form h2 { font-size: 13px; font-weight: 700; margin: 0 0 14px; }
+.ops-form .form-label { font-size: 11px; margin-bottom: 4px; }
+.ops-field { margin-bottom: 12px; }
+.ops-req { color: #853e31; margin-left: 3px; }
+.ops-check { display: flex; gap: 9px; align-items: center; font-size: 12px; }
+.ops-check input { width: 16px; height: 16px; accent-color: #294c3d; }
+.ops-warning { background: var(--amber); border: 1px solid #dfd2b6; border-left: 3px solid #9a7a43; color: #645132; font-size: 11px; padding: 10px 12px; border-radius: 3px; margin-bottom: 14px; }
+@media (max-width: 767px) { .ops-forms { grid-template-columns: minmax(0,1fr); } .ops-toolbar, .ops-pager { padding: 12px 16px; } .ops-form { padding: 18px 16px; } }

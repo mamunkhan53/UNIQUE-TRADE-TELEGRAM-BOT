@@ -26,8 +26,14 @@ $stop = static function (int $status, string $message): never {
     exit;
 };
 try {
-    if (!in_array($route, ['/', '/login', '/logout', '/audit', '/mfa', '/recovery', '/recovery-codes'], true)) $stop(404, 'Not found. Financial operations are not available.');
-    $allowed = in_array($route, ['/login', '/mfa', '/recovery'], true) ? ['GET', 'POST'] : ($route === '/logout' ? ['POST'] : ['GET']);
+    if ($route === '/webhooks/telegram') {
+        require dirname(__DIR__) . '/webhooks/telegram.php';
+        exit;
+    }
+    $operation = ltrim($route,'/');
+    $isOperation = in_array($operation,\Novikov\Admin\Operations::ROUTES,true);
+    if (!$isOperation && !in_array($route, ['/', '/login', '/logout', '/audit', '/mfa', '/recovery', '/recovery-codes'], true)) $stop(404, 'Not found.');
+    $allowed = ($isOperation || in_array($route, ['/login', '/mfa', '/recovery'], true)) ? ['GET', 'POST'] : ($route === '/logout' ? ['POST'] : ['GET']);
     if (!in_array($method, $allowed, true)) {
         header('Allow: ' . implode(', ', $allowed));
         $stop(405, 'Method not allowed.');
@@ -43,6 +49,45 @@ try {
     $error = null;
     $logs = [];
     $canAudit = $admin && AdminAuth::allowed($admin['role'], 'audit');
+    if ($isOperation) {
+        if (!$admin) $redirect('/login');
+        $notice = $_SESSION['operations_notice'] ?? null;
+        unset($_SESSION['operations_notice']);
+        if ($method === 'POST') {
+            try {
+                (new \Novikov\Admin\Mutations($db,$admin))->run($operation,$_POST);
+                $_SESSION['operations_notice']='Operation saved and audited.';
+                $redirect('/'.$operation);
+            } catch (DomainException $e) {
+                http_response_code(422);
+                $error=$e->getMessage();
+            }
+        }
+        $search=is_string($_GET['q']??null)?mb_substr(trim($_GET['q']),0,100):'';
+        $number=is_scalar($_GET['p']??1)?filter_var($_GET['p']??1,FILTER_VALIDATE_INT):false;
+        $number=max(1,min(10000,$number?:1));
+        try {
+            $data=(new \Novikov\Admin\Operations($db,$admin))->data($operation,$search,$number);
+        } catch (DomainException $e) { $stop(403,$e->getMessage()); }
+        if (($_GET['export']??'') === 'csv' && in_array($operation,['reports','transactions'],true)) {
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="'.$operation.'-page-'.$number.'.csv"');
+            $out=fopen('php://output','w'); fwrite($out,"\xEF\xBB\xBF");
+            fputcsv($out,array_values($data['columns']));
+            foreach($data['rows'] as $row) {
+                $values=[];
+                foreach(array_keys($data['columns']) as $key) {
+                    $value=(string)($row[$key]??'');
+                    if(preg_match('/^[\s]*[=+@-]/u',$value))$value="'".$value;
+                    $values[]=$value;
+                }
+                fputcsv($out,$values);
+            }
+            fclose($out);exit;
+        }
+        $csrf=$_SESSION['csrf'];$page=$operation;
+        require dirname(__DIR__).'/views/operations.php';exit;
+    }
     if ($route === '/mfa' || $route === '/recovery') {
         if ($admin) $redirect('/');
         if (session_status() !== PHP_SESSION_ACTIVE) $redirect('/login');
@@ -95,6 +140,7 @@ try {
             $redirect('/login');
         }
         $page = $route === '/audit' ? 'audit' : ($route === '/recovery-codes' ? 'recovery-codes' : 'dashboard');
+        if($page==='dashboard')$overview=(new \Novikov\Admin\Operations($db,$admin))->overview();
         if ($page === 'recovery-codes') {
             $codes = $_SESSION['fresh_codes'] ?? [];
             unset($_SESSION['fresh_codes']);

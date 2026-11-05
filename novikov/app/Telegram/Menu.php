@@ -45,7 +45,10 @@ final class Menu
         }
         if ($action === 'portfolio') {
             return $this->screen($this->copy['portfolio'] . "\n\n" . $this->balanceText((int)$user['id'])
-                . "\n\n" . $this->copy['financial_disabled'], [
+                . "\n\nBSC testnet only. Operations require explicit enablement and account review.", [
+                    [['text'=>'Activate package','callback_data'=>'fin:packages'],['text'=>'My packages','callback_data'=>'fin:mine:0']],
+                    [['text'=>'Portfolio analytics','callback_data'=>'fin:analytics'],['text'=>'Calculation examples','callback_data'=>'fin:examples']],
+                    [['text'=>'How to start','callback_data'=>'fin:help']],
                     [$this->button('history','history:0')],[$this->button('referrals','referrals')],...$back,
                 ]);
         }
@@ -54,6 +57,8 @@ final class Menu
                 . "\nUser: " . ($user['username'] ? '@' . $user['username'] : $user['first_name'])
                 . "\n\n" . $this->balanceText((int)$user['id'])
                 . "\n\n" . $this->copy['wallet_unconfigured'], [
+                    [['text'=>'Top up balance','callback_data'=>'fin:deposit'],['text'=>'Withdraw funds','callback_data'=>'fin:withdraw']],
+                    [['text'=>'Settings','callback_data'=>'fin:settings']],
                     [$this->button('history','history:0')],[$this->button('referrals','referrals')],...$back,
                 ]);
         }

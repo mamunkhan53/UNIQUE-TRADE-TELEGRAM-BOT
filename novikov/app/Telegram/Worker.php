@@ -28,7 +28,21 @@ final class Worker
                     if (!$row) { $this->db->commit(); break; }
                     $id = $row['update_id'];
                     $update = json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
-                    $response = $menu->respond($update);
+                    // Domain services own their financial transactions. Commit
+                    // the inbox selection before executing an idempotent intent.
+                    $this->db->commit();
+                    $finance = new FinanceBot($this->db);
+                    $administrator = new AdminBot($this->db);
+                    if ($administrator->handles($update)) {
+                        $response = $administrator->respond($update);
+                    } elseif ($finance->handles($update)) {
+                        $response = $finance->respond($update);
+                    } else {
+                        $this->db->beginTransaction();
+                        $response = $menu->respond($update);
+                        $this->db->commit();
+                    }
+                    $this->db->beginTransaction();
                     if ($update['callback_id'] !== null) {
                         $this->enqueue($id,'ack','answerCallbackQuery',['callback_query_id'=>$update['callback_id']]);
                         $response['message_id'] = $update['message_id'];

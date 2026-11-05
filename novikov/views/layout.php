@@ -59,16 +59,46 @@ function nt_document_start(string $title, string $base): void
     <?php
 }
 
+function nt_nav_routes(): array
+{
+    return [
+        '' => ['Overview', 'grid'],
+        'users' => ['Users', 'identity'],
+        'packages' => ['Packages', 'grid'],
+        'investments' => ['Investments', 'chain'],
+        'deposits' => ['Deposits', 'arrow'],
+        'withdrawals' => ['Withdrawals', 'arrow'],
+        'transactions' => ['Transactions', 'audit'],
+        'referrals' => ['Referrals', 'chain'],
+        'reports' => ['Reports', 'audit'],
+        'settings' => ['Settings', 'key'],
+        'staff' => ['Staff', 'lock'],
+        'health' => ['Health', 'shield'],
+    ];
+}
+
+function nt_page_label(string $page): string
+{
+    if ($page === 'audit') {
+        return 'Audit trail';
+    }
+    $routes = nt_nav_routes();
+    return $routes[$page][0] ?? 'Overview';
+}
+
 function nt_workspace_start(string $page, ?array $admin, string $csrf, string $base, bool $canAudit): void
 {
-    nt_document_start($page === 'audit' ? 'Audit trail' : 'Operations overview', $base);
+    $current = ($page === 'dashboard') ? '' : $page;
+    nt_document_start($page === 'dashboard' || $page === '' ? 'Operations overview' : nt_page_label($page), $base);
     ?>
     <div class="app-shell">
         <aside class="sidebar" aria-label="Console navigation">
             <?php nt_brand(); ?>
             <div class="nav-caption eyebrow">Workspace</div>
             <nav class="nav-items" aria-label="Main navigation">
-                <a class="nav-item<?= $page !== 'audit' ? ' active' : '' ?>" href="<?= nt_e(nt_url($base, '')) ?>"<?= $page !== 'audit' ? ' aria-current="page"' : '' ?>><?= nt_icon('grid') ?>Overview</a>
+                <?php foreach (nt_nav_routes() as $route => [$label, $icon]): $active = $current === $route; ?>
+                <a class="nav-item<?= $active ? ' active' : '' ?>" href="<?= nt_e(nt_url($base, $route)) ?>"<?= $active ? ' aria-current="page"' : '' ?>><?= nt_icon($icon) ?><?= nt_e($label) ?></a>
+                <?php endforeach; ?>
                 <?php if ($canAudit): ?>
                 <a class="nav-item<?= $page === 'audit' ? ' active' : '' ?>" href="<?= nt_e(nt_url($base, 'audit')) ?>"<?= $page === 'audit' ? ' aria-current="page"' : '' ?>><?= nt_icon('audit') ?>Audit trail</a>
                 <?php endif; ?>
@@ -79,12 +109,12 @@ function nt_workspace_start(string $page, ?array $admin, string $csrf, string $b
                     <p>BSC testnet <span class="mono">/ 97</span></p>
                     <small>Test environment only</small>
                 </div>
-                <p class="sidebar-note">A controlled foundation.<br>Not a financial service.</p>
+                <p class="sidebar-note">Audited operations.<br>BSC testnet only.</p>
             </div>
         </aside>
         <div class="workspace">
             <header class="topbar">
-                <div class="topbar-title">Workspace <span>/</span> <?= $page === 'audit' ? 'Audit trail' : 'Overview' ?></div>
+                <div class="topbar-title">Workspace <span>/</span> <?= nt_e(nt_page_label($current === '' ? '' : $page)) ?></div>
                 <div class="account">
                     <div class="account-copy">
                         <strong><?= nt_e($admin['email'] ?? 'Administrator') ?></strong>

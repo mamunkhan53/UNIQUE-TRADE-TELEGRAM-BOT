@@ -29,6 +29,12 @@ final class Migrator
                     ? explode('-- @statement', $source) : explode(';', $source);
                 foreach ($statements as $sql) {
                     if (trim($sql) === '') continue;
+                    if (preg_match('/^\s*ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS (\w+)/i',$sql,$column)) {
+                        $exists=$db->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?');
+                        $exists->execute([$column[1],$column[2]]);
+                        if($exists->fetchColumn())continue;
+                        $sql=preg_replace('/ADD COLUMN IF NOT EXISTS/i','ADD COLUMN',$sql,1);
+                    }
                     // MySQL before 8.0.29 lacks CREATE TRIGGER IF NOT EXISTS.
                     // Preserve migration checksums and re-runnable DDL on both engines.
                     if (preg_match('/^\s*CREATE TRIGGER IF NOT EXISTS (\w+)/i', $sql, $match)) {
