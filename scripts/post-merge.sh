@@ -1,5 +1,7 @@
 #!/bin/bash
-set -e
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 pnpm install --frozen-lockfile
-# UNIQUE TRADE uses the approved MySQL/MariaDB connection, not the Node starter database.
-php novikov/bin/migrate.php
+# Database initialization is an explicit, separately approved operation.
+# Never execute legacy migrations, seeds, or schema.sql automatically after a merge.
+printf '%s\n' 'Dependencies ready. Database migrations, seeds, and schema application were not run.'

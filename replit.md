@@ -25,8 +25,12 @@ PHP administration application for the UNIQUE TRADE testnet operations platform.
   current PHP application source. It contains no seed data and does not use legacy migrations.
 - The configured fresh database was verified empty before the user-approved application
   of the standalone schema. It now has 29 tables and 8 triggers, with zero data rows.
-- No database migrations, seeds, or imported records were run. For other environments,
-  apply only `novikov/database/schema.sql` to a verified empty database.
+- Initial database provisioning used only the approved standalone schema, with no seeds
+  or imported records. A later automatic post-merge migration attempt failed; its
+  database effects have not been verified. Do not rerun it.
+- Post-merge setup must install dependencies only: never execute migrations, seeds,
+  or the standalone schema automatically. For other environments, apply only
+  `novikov/database/schema.sql` to a verified empty database with explicit approval.
 - Never run `novikov/bin/migrate.php` or SQL under `novikov/database/migrations/` for this setup.
 - Required runtime secrets include `MYSQL_DSN`, `MYSQL_USER`, `MYSQL_PASSWORD`, and a
   `SESSION_SECRET` of at least 32 characters. Keep secret values out of source and logs.
