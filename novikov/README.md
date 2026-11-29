@@ -27,10 +27,68 @@ Use a TLS-enabled MySQL connection and a trusted CA for remote hosting.
 5. Run the pure-PHP and Telegram validation checks listed below. Do not run the
    legacy database integration suite against this schema.
 
-The standalone schema has been validated against a temporary MySQL 8.0.42 instance.
-MariaDB 11.8.9 compatibility has not yet been exercised; a MySQL pass is not a
-claim that MariaDB has also been tested. Do not grant extra permissions to a
-production account to run disposable-database tests.
+The standalone schema has been validated against disposable MySQL 8.0.42 and
+MariaDB **11.8.9-MariaDB** instances. The MariaDB run on 2026-11-29 used PHP 8.2.35
+with PDO MySQL and passed **158 checks**, loading `database/schema.sql` unchanged:
+29 InnoDB tables, eight triggers, and zero initial rows. No legacy migrations,
+configured application records, or external blockchain/Telegram services were used.
+Do not grant extra permissions to a production account to run disposable-database tests.
+
+### Repeat the standalone MariaDB verification
+
+Use a **separate disposable local server**, never the configured application
+database. Start MariaDB 11.8.9+ with `--no-defaults`, a new private data directory,
+an explicit absolute socket path, and `--skip-networking`. The test expects a local
+`root` connection with no password on that isolated server; do not change an
+existing server's authentication to satisfy it. Stop the server after testing.
+The run above used MariaDB's official Linux systemd x86_64 11.8.9 binary distribution:
+
+- Archive: `https://archive.mariadb.org/mariadb-11.8.9/bintar-linux-systemd-x86_64/mariadb-11.8.9-linux-systemd-x86_64.tar.gz`
+- Published SHA-256: `32f8871a2aa38b36aa418b7f4abc6fc0c6ef1ba5a45798cacb2afa52c8a6113b`
+
+After initializing the new data directory with `mariadb-install-db --no-defaults
+--auth-root-authentication-method=normal --skip-test-db` (also supplying its
+`--basedir` and `--datadir`), start that server and run:
+
+```sh
+php novikov/tests/schema-mariadb.php /absolute/path/to/disposable/server.sock
+```
+
+This dedicated check ignores the application's database credentials. It requires
+MariaDB 11.8.9+ with networking disabled **before creating any fixtures**, creates a
+random `novikov_test_*` database and disposable login/role, loads only the standalone
+DDL, and removes its database/login/role in a `finally` block. It never falls back
+to an existing schema. An interrupted process may leave `novikov_test_*`,
+`ns_user_*`, or `ns_role_*` objects on the disposable server; discard that test
+server's data directory once it is stopped. Keep binary downloads, data directories
+and test logs under ignored `generated-artifacts/`, outside Git and deployment.
+
+Coverage includes PHP connection/version gating and native prepared statements,
+18-place decimal posting, idempotent replay, overdraft and callback rollback,
+investment opening/maturity/hourly payouts, withdrawal reservation/approval/refund,
+all administrator operation-page queries, Telegram inbox deduplication/Unicode JSON,
+reconciliation, policy rejection of mainnet, CHECK/foreign-key/unique enforcement,
+self-referral and all six append-only triggers, referential CASCADE/SET NULL actions,
+and posting/locking/access denials through the generated restricted runtime role.
+These are database-level smoke checks, not browser authentication/MFA, concurrent
+worker, external-delivery, or production-readiness certification.
+
+Observed MariaDB differences:
+
+- `JSON` columns are reported as `LONGTEXT`, with enforced `JSON_VALID` checks,
+  rather than MySQL's binary JSON storage. Invalid JSON was rejected and PHP
+  settings, investment terms and multilingual Telegram payloads round-tripped.
+- CHECK violations use driver error **4025**, versus MySQL's **3819**.
+  Duplicate keys (1062), foreign keys (1451/1452), trigger signals (1644) and
+  permission denials (1142) behaved as expected.
+- Default-role activation uses `SET DEFAULT ROLE role FOR 'user'@'localhost'`
+  instead of MySQL's `... TO ...`. The existing generated grants permitted
+  ledger posting and locking, while triggers and grants blocked ledger mutation
+  and schema changes. This does not certify that the current role covers every
+  finance-worker or administrator mutation.
+
+No MariaDB-specific schema or application query changes were needed for the
+tested paths. Later MariaDB releases still need their own regression run.
 
 There is no default password or public registration. Supply a random `SESSION_SECRET`
 of at least 32 characters. Open the UNIQUE TRADE Admin preview to sign in after
