@@ -13,7 +13,7 @@ nt_document_start('Administrator sign in', $base);
         <div class="login-narrative">
             <span class="eyebrow">Control before capital.</span>
             <h1>A clear view.<br>A defined boundary.</h1>
-            <p>The administrator operations console for NOVIKOV TRADE. Review recorded activity, manage testnet workflows and enforce account controls.</p>
+            <p>The administrator operations console for UNIQUE TRADE. Review recorded activity, manage testnet workflows and enforce account controls.</p>
             <div class="login-safety">
                 <strong><?= nt_icon('shield') ?> Safety is the starting point.</strong>
                 <p>BSC testnet 97 only. Real-money deposits, investments and withdrawals are disabled. This console must not accept funds.</p>

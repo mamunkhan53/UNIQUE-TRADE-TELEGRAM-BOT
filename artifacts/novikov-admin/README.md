@@ -1,4 +1,6 @@
-# NOVIKOV administrator preview
+# UNIQUE TRADE administrator preview
+
+The administrator console and Telegram welcome screens use the UNIQUE TRADE brand.
 
 This package only registers the PHP application with the workspace preview.
 Implementation, Bootstrap assets, migrations and tests live in `../../novikov`.

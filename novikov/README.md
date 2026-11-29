@@ -1,4 +1,4 @@
-# NOVIKOV TRADE
+# UNIQUE TRADE
 
 ## Current delivery status
 
@@ -34,7 +34,7 @@ integration run remains unverified; do not grant extra production permissions
 just to run tests. Use a dedicated test server/account instead.
 
 There is no default password or public registration. Supply a random `SESSION_SECRET`
-of at least 32 characters. Open the NOVIKOV TRADE Admin preview to sign in after
+of at least 32 characters. Open the UNIQUE TRADE Admin preview to sign in after
 provisioning an administrator with the CLI above. Existing accounts are never overwritten.
 MySQL migrations auto-commit DDL; the runner uses an advisory lock and records checksums
 only after each migration succeeds. Back up the database before future migrations.

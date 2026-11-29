@@ -34,8 +34,8 @@ function nt_brand(): void
 {
     ?>
     <div class="brand">
-        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 19V5l14 14V5M5 5h4m6 14h4" stroke="currentColor" stroke-width="1.8"/></svg></span>
-        <span class="brand-name">NOVIKOV<span class="brand-trade"> TRADE</span><small>ADMINISTRATOR CONSOLE</small></span>
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3.5 5v7a4.5 4.5 0 0 0 9 0V5M13 7h7.5M16.75 7v12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="brand-name">UNIQUE<span class="brand-trade"> TRADE</span><small>ADMINISTRATOR CONSOLE</small></span>
     </div>
     <?php
 }
@@ -50,8 +50,8 @@ function nt_document_start(string $title, string $base): void
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="color-scheme" content="light">
         <meta name="robots" content="noindex, nofollow">
-        <title><?= nt_e($title) ?> · NOVIKOV TRADE</title>
-        <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231f4438'/%3E%3Cpath d='M8 24V8l16 16V8' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+        <title><?= nt_e($title) ?> · UNIQUE TRADE</title>
+        <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231f4438'/%3E%3Cpath d='M7 8v9a5 5 0 0 0 10 0V8m1 3h8m-4 0v13' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
         <link rel="stylesheet" href="<?= nt_e(nt_url($base, 'assets/bootstrap.min.css')) ?>">
         <link rel="stylesheet" href="<?= nt_e(nt_url($base, 'assets/console.css')) ?>">
     </head>
@@ -135,7 +135,7 @@ function nt_workspace_end(): void
 {
     ?>
                 <footer class="workspace-footer">
-                    <span>NOVIKOV TRADE · Administrator workspace</span>
+                    <span>UNIQUE TRADE · Administrator workspace</span>
                     <span class="mono">BSC TESTNET / MAINNET DISABLED</span>
                 </footer>
             </main>

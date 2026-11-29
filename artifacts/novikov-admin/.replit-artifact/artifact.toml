@@ -1,6 +1,6 @@
 kind = "web"
 previewPath = "/"
-title = "NOVIKOV TRADE Admin"
+title = "Unique Trade Admin"
 description = "PHP and Bootstrap administrator console, testnet-only foundation."
 version = "1.0.0"
 id = "artifacts/novikov-admin"
@@ -12,7 +12,7 @@ paths = [ "/" ]
 localPort = 19308
 
 [services.development]
-run = "pnpm --filter @workspace/novikov-admin run dev"
+run = "pnpm --filter @workspace/unique-trade-admin run dev"
 
 [services.production]
 build = ["php", "-l", "novikov/public/index.php"]

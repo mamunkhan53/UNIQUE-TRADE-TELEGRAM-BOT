@@ -160,6 +160,6 @@ try {
     require dirname(__DIR__) . '/views/' . (in_array($page, ['mfa', 'recovery', 'recovery-codes'], true) ? 'security' : ($page === 'login' ? 'login' : 'dashboard')) . '.php';
 } catch (Throwable $e) {
     // Do not leak DSNs, SQL, request bodies, cookies, or credentials.
-    error_log('NOVIKOV admin request failed: ' . get_class($e));
+    error_log('UNIQUE TRADE admin request failed: ' . get_class($e));
     $stop(503, 'Administrator service unavailable. Check database migrations and secure configuration. Real-money operations remain disabled.');
 }

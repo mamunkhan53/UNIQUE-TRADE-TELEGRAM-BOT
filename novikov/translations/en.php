@@ -1,6 +1,6 @@
 <?php
 return [
-    'welcome'=>"NOVIKOV TRADE\n\nWelcome to your personal capital management center.\n\nSelect a section below:",
+    'welcome'=>"UNIQUE TRADE\n\nWelcome to your personal capital management center.\n\nSelect a section below:",
     'start_first'=>'Send /start to register your account.',
     'restricted'=>'Your account is restricted. Contact platform support.',
     'portfolio'=>'Financial Portfolio',

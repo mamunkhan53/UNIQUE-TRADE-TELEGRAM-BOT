@@ -36,7 +36,7 @@ try {
     $db->beginTransaction();
     $home = $menu->respond($update);
     $db->commit();
-    verify(str_contains($home['text'],'NOVIKOV TRADE'), 'start screen');
+    verify(str_contains($home['text'],'UNIQUE TRADE'), 'start screen');
     $first = $db->query('SELECT * FROM users WHERE telegram_id=101')->fetch();
     verify($first !== false, 'user registered');
     $db->beginTransaction();
