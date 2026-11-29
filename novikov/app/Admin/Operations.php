@@ -54,7 +54,7 @@ final class Operations
         $metrics['User liabilities']=(string)$this->db->query("SELECT COALESCE(SUM(CASE WHEN e.side='credit' THEN e.amount ELSE -e.amount END),0) FROM ledger_accounts a JOIN ledger_entries e ON e.account_id=a.id WHERE a.user_id IS NOT NULL")->fetchColumn().' USDT';
         $metrics['Realized fee revenue']=(string)$this->db->query("SELECT COALESCE(SUM(CASE WHEN e.side='credit' THEN e.amount ELSE -e.amount END),0) FROM ledger_accounts a JOIN ledger_entries e ON e.account_id=a.id WHERE a.code='platform:fees'")->fetchColumn().' USDT';
         $integrations=['Database'=>'Connected'];
-        foreach(['Telegram bot'=>'TELEGRAM_BOT_TOKEN','BSC primary RPC'=>'BSC_RPC_URL','BSC independent verification'=>'BSC_RPC_VERIFY_URL','Authorized signer'=>'SIGNING_SERVICE_TOKEN','Custody test token'=>'BSC_TEST_TOKEN_CONTRACT'] as $label=>$variable)$integrations[$label]=getenv($variable)?'Configured; live operation not established by this status':'Missing configuration';
+        foreach(['Telegram bot'=>'TELEGRAM_BOT_TOKEN','Telegram webhook secret'=>'TELEGRAM_WEBHOOK_SECRET','Primary BSC RPC'=>'BSC_RPC_URL','Independent BSC RPC'=>'BSC_RPC_VERIFY_URL','Authorized signer'=>'SIGNING_SERVICE_TOKEN','Custody test token'=>'BSC_TEST_TOKEN_CONTRACT'] as $label=>$variable)$integrations[$label]=getenv($variable)?'Configured; live operation not established by this status':'Missing configuration';
         return ['metrics'=>$metrics,'jobs'=>$this->db->query('SELECT * FROM job_runs ORDER BY name')->fetchAll(),'integrations'=>$integrations];
     }
     private function forms(string $route):array

@@ -78,7 +78,7 @@ try {
                 $values=[];
                 foreach(array_keys($data['columns']) as $key) {
                     $value=(string)($row[$key]??'');
-                    if(preg_match('/^[\s]*[=+@-]/u',$value))$value="'".$value;
+                    if(preg_match('/^[\s]*[=+@-]/u',$value) && !preg_match('/^-?[0-9]+(?:\.[0-9]+)?$/D',$value))$value="'".$value;
                     $values[]=$value;
                 }
                 fputcsv($out,$values);

@@ -122,8 +122,15 @@ final class FinanceBot
             $q=$this->db->prepare('SELECT * FROM user_settings WHERE user_id=?');$q->execute([$id]);$s=$q->fetch();
             return $this->screen("Settings\nAuto-withdraw: ".($s['auto_withdraw']?'On':'Off')."\nAuto-reinvest: ".($s['auto_reinvest']?'On':'Off')."\nRisk terms accepted: ".($s['terms_accepted']?'Yes':'No'),[
                 [$this->button('Change withdrawal wallet','wallet')],[$this->button('Auto-withdraw On/Off','toggle:auto_withdraw')],
-                [$this->button('Auto-reinvest On/Off','toggle:auto_reinvest')],[$this->button('Review risk terms','terms')],
+                [$this->button('Auto-reinvest On/Off','toggle:auto_reinvest')],[$this->button('Language','language')],[$this->button('Review risk terms','terms')],
             ]);
+        }
+        if($action==='fin:language')return $this->screen('Choose bot language.',[
+            [$this->button('English','language:en')],[$this->button('Русский','language:ru')],[$this->button('বাংলা','language:bn')],
+        ]);
+        if(preg_match('/^fin:language:(en|ru|bn)$/D',$action,$match)){
+            $this->db->prepare('UPDATE user_settings SET language=? WHERE user_id=?')->execute([$match[1],$id]);
+            return $this->screen(['en'=>'Language set to English.','ru'=>'Язык изменён на русский.','bn'=>'ভাষা বাংলায় পরিবর্তন করা হয়েছে।'][$match[1]]);
         }
         if($action==='fin:terms'){
             $nonce=$this->save($id,'terms_confirm');
@@ -156,7 +163,12 @@ final class FinanceBot
         }
         if(preg_match('/^fin:mine:([0-9]{1,5})$/D',$action,$match)){
             $page=(int)$match[1];$q=$this->db->prepare('SELECT * FROM investments WHERE user_id=? ORDER BY created_at DESC LIMIT 6 OFFSET '.($page*5));$q->execute([$id]);$rows=$q->fetchAll();$text="My investments\n";$buttons=[];
-            foreach(array_slice($rows,0,5) as $i){$terms=json_decode($i['terms'],true);$text.="\n".$i['id']."\n".$terms['name']." · ".$i['principal']." USDT\nStatus: ".$i['status']."\nMaturity: ".$i['matures_at']." UTC\n";}
+            foreach(array_slice($rows,0,5) as $i){
+                $terms=json_decode($i['terms'],true);$text.="\n".$i['id']."\n".$terms['name']." · ".$i['principal']." USDT\nStatus: ".$i['status']."\nMaturity: ".$i['matures_at']." UTC\n";
+                if($i['settlement_amount']!==null)$text.='Settled amount: '.$i['settlement_amount']." USDT\n";
+                elseif($terms['model']==='fixed')$text.='Configured contractual amount at maturity: '.bcadd($i['principal'],bcdiv(bcmul($i['principal'],$terms['rate'],22),'100',18),18)." USDT\n";
+                else $text.="Performance-based outcome: determined from approved realized results at settlement.\n";
+            }
             if(!$rows)$text.="\nNo investments yet.";
             if($page>0)$buttons[]=[ $this->button('Previous','mine:'.($page-1)) ];if(count($rows)>5)$buttons[]=[ $this->button('Next','mine:'.($page+1)) ];
             return $this->screen($text,$buttons);
@@ -167,8 +179,26 @@ final class FinanceBot
             return $this->screen($text);
         }
         if($action==='fin:analytics'){
-            $q=$this->db->prepare("SELECT COUNT(*) AS total,SUM(status='active') AS active,COALESCE(SUM(principal),0) AS invested,COALESCE(SUM(CASE WHEN status='completed' THEN settlement_amount-principal ELSE 0 END),0) AS realized FROM investments WHERE user_id=?");$q->execute([$id]);$r=$q->fetch();
-            return $this->screen("Portfolio analytics\nInvestments: ".$r['total']."\nActive: ".($r['active']??0)."\nCumulative invested principal: ".$r['invested']." USDT\nRealized investment earnings: ".$r['realized']." USDT\nInternal transfers are not profit.");
+            $q=$this->db->prepare("SELECT COUNT(*) AS total,COALESCE(SUM(status='active'),0) AS active,COALESCE(SUM(principal),0) AS invested,COALESCE(SUM(CASE WHEN status='completed' THEN settlement_amount-principal ELSE 0 END),0) AS realized FROM investments WHERE user_id=?");$q->execute([$id]);$r=$q->fetch();
+            $q=$this->db->prepare("SELECT COALESCE(SUM(amount),0) FROM deposits WHERE user_id=? AND status='credited'");$q->execute([$id]);$deposited=$q->fetchColumn();
+            $q=$this->db->prepare("SELECT COALESCE(SUM(net_amount),0),COALESCE(SUM(fee),0) FROM withdrawals WHERE user_id=? AND status='completed'");$q->execute([$id]);$withdrawals=$q->fetch(PDO::FETCH_NUM);
+            $q=$this->db->prepare('SELECT COALESCE(SUM(amount),0) FROM referral_commissions WHERE beneficiary_id=?');$q->execute([$id]);$referral=$q->fetchColumn();
+            $accounts=new Accounts($this->db);
+            $liability='0';
+            foreach(['available','invested','reserved'] as $kind)$liability=bcadd($liability,$accounts->balance($accounts->user($id,$kind)),18);
+            $net=bcsub(bcadd((string)$r['realized'],(string)$referral,18),(string)$withdrawals[1],18);
+            return $this->screen(
+                "Portfolio analytics\n"
+                ."Investment count: ".$r['total']." (active: ".$r['active'].")\n"
+                ."Total deposited principal: $deposited USDT\n"
+                ."Cumulative investment principal: ".$r['invested']." USDT\n"
+                ."Completed withdrawal payouts: ".$withdrawals[0]." USDT\n"
+                ."Completed withdrawal fees: ".$withdrawals[1]." USDT\n"
+                ."Realized investment gain/loss: ".$r['realized']." USDT\n"
+                ."Credited referral commissions: $referral USDT\n"
+                ."Available + reserved + invested user balances: $liability USDT\n"
+                ."Realized earnings and referral credits less withdrawal fees: $net USDT\n"
+                ."Deposits and principal are not profit. Pending requests and projections are excluded.");
         }
         if($action==='fin:help')return $this->screen('Review risk terms and available packages. Complete identity and wallet ownership reviews. Use BSC testnet only. Deposits require actual transfer verification; withdrawals require review and network confirmation. Monitor your history and package maturity.');
         throw new DomainException('Unsupported or expired action. Return to the menu.');

@@ -24,7 +24,7 @@ try {
     $db->exec("INSERT INTO user_compliance(user_id,kyc_status,risk_status,country_code) VALUES(1,'verified','clear','GB')");
     $db->exec('INSERT INTO user_settings(user_id,terms_accepted) VALUES(1,1)');
     $db->exec("INSERT INTO ledger_accounts(code,normal_side) VALUES('platform:custody','debit'),('platform:reserve','credit'),('platform:fees','credit')");
-    $db->exec("INSERT INTO system_settings VALUES('chain_id','97'),('testnet_investments_enabled','true'),('testnet_withdrawals_enabled','true')");
+    $db->exec("INSERT INTO system_settings VALUES('chain_id','97'),('required_confirmations','15'),('testnet_investments_enabled','true'),('testnet_withdrawals_enabled','true')");
     $db->exec("INSERT INTO investment_packages(id,name,description,minimum,maximum,duration_hours,rate,active) VALUES(1,'Test product','Test-only risk terms',10,1000,1,10,1)");
     $accounts=new Accounts($db);$available=$accounts->user(1);
     $ledger=new Ledger($db);
@@ -63,6 +63,18 @@ try {
     rejects(fn()=>$service->open(1,1,'10',str_repeat('d',32)),'policy disable enforced');
     check(!\Novikov\Admin\Mutations::can('support_manager','withdrawals'),'support cannot change finances');
     check(!\Novikov\Admin\Mutations::can('finance_manager','settings'),'finance cannot change global policy');
+    $policy=new \Novikov\Finance\Policy($db);
+    check($policy->confirmations()===15,'at least 15 confirmations required');
+    $db->exec("UPDATE system_settings SET setting_value='14' WHERE setting_key='required_confirmations'");
+    rejects(fn()=>$policy->confirmations(),'minimum confirmation requirement cannot be bypassed in database');
+    $db->exec("UPDATE system_settings SET setting_value='15' WHERE setting_key='required_confirmations'");
+    check(\Novikov\Blockchain\Rpc::integer('0x61')===97,'BSC testnet chain ID decoding');
+    check(\Novikov\Blockchain\Rpc::tokenAmount('0x'.str_pad('1',64,'0',STR_PAD_LEFT))==='0.000000000000000001','token base-unit precision');
+    check(\Novikov\Blockchain\Rpc::address('0x1111111111111111111111111111111111111111')==='0x1111111111111111111111111111111111111111','BEP-20 address normalization');
+    try{\Novikov\Blockchain\Rpc::integer('0x10000000000000000');throw new RuntimeException('oversized block integer accepted');}
+    catch(RuntimeException $e){if($e->getMessage()==='oversized block integer accepted')throw $e;check(true,'oversized block integer rejected');}
+    try{\Novikov\Blockchain\Rpc::address('0x'.str_repeat('0',40));throw new RuntimeException('zero wallet accepted');}
+    catch(RuntimeException $e){if($e->getMessage()==='zero wallet accepted')throw $e;check(true,'zero wallet rejected');}
     foreach(\Novikov\Admin\Operations::ROUTES as $route) {
         $data=(new \Novikov\Admin\Operations($db,['id'=>1,'role'=>'super_admin']))->data($route,'',1);
         check(is_array($data['rows']) && is_array($data['forms']),"admin $route route data");

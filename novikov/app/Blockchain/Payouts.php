@@ -56,7 +56,7 @@ final class Payouts
             foreach($receipt['logs']??[] as $log) {
                 if(strtolower($log['address']??'')!==strtolower(getenv('BSC_TEST_TOKEN_CONTRACT')?:'')
                     || strtolower($log['topics'][0]??'')!==Rpc::TRANSFER)continue;
-                $verified=(new Verifier())->verify($row['tx_hash'],Rpc::integer($log['logIndex']),(int)$policy->value('required_confirmations',15));
+                $verified=(new Verifier())->verify($row['tx_hash'],Rpc::integer($log['logIndex']),$policy->confirmations());
                 if(!$verified || !$verified['ready'] || $verified['to']!==strtolower($row['address'])
                     || $verified['from']!==Rpc::address(getenv('BSC_PAYOUT_ADDRESS')?:'')
                     || bccomp($verified['amount'],$row['net_amount'],18)!==0)continue;

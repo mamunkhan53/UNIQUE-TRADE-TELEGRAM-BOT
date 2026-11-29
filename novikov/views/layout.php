@@ -51,6 +51,7 @@ function nt_document_start(string $title, string $base): void
         <meta name="color-scheme" content="light">
         <meta name="robots" content="noindex, nofollow">
         <title><?= nt_e($title) ?> · NOVIKOV TRADE</title>
+        <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231f4438'/%3E%3Cpath d='M8 24V8l16 16V8' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
         <link rel="stylesheet" href="<?= nt_e(nt_url($base, 'assets/bootstrap.min.css')) ?>">
         <link rel="stylesheet" href="<?= nt_e(nt_url($base, 'assets/console.css')) ?>">
     </head>
@@ -135,7 +136,7 @@ function nt_workspace_end(): void
     ?>
                 <footer class="workspace-footer">
                     <span>NOVIKOV TRADE · Administrator workspace</span>
-                    <span class="mono">FOUNDATION / NO REAL-MONEY OPERATIONS</span>
+                    <span class="mono">BSC TESTNET / MAINNET DISABLED</span>
                 </footer>
             </main>
         </div>

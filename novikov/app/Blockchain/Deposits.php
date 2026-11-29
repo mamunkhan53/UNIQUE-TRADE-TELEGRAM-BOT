@@ -18,7 +18,7 @@ final class Deposits
     public function verifyAndCredit(string $hash,int $index): void
     {
         $policy=new Policy($this->db); $policy->enabled('deposits');
-        $v=(new Verifier())->verify($hash,$index,(int)$policy->value('required_confirmations',15));
+        $v=(new Verifier())->verify($hash,$index,$policy->confirmations());
         if(!$v)return;
         $q=$this->db->prepare('SELECT user_id FROM deposit_addresses WHERE address=? AND user_id IS NOT NULL'); $q->execute([$v['to']]); $user=(int)$q->fetchColumn();
         if(!$user)throw new DomainException('Deposit address is not assigned.');
@@ -59,7 +59,7 @@ final class Deposits
             $this->verifyAndCredit((string)$log['transactionHash'],Rpc::integer($log['logIndex'])); $count++;
         }
         // Re-scan confirmation window to detect recent reorgs and delayed logs.
-        $next=max($cursor,$end-(int)$policy->value('required_confirmations',15));
+        $next=max($cursor,$end-$policy->confirmations());
         $this->db->prepare("UPDATE system_settings SET setting_value=? WHERE setting_key='deposit_scan_cursor'")->execute([json_encode($next)]);
         $q=$this->db->query("SELECT tx_hash,log_index FROM deposits WHERE status='confirming' ORDER BY id LIMIT 100");
         foreach($q->fetchAll() as $row)$this->verifyAndCredit($row['tx_hash'],(int)$row['log_index']);

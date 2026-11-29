@@ -13,7 +13,7 @@ final class Capital
         if(trim($evidence)==='' || strlen($evidence)>500)throw new DomainException('Funding evidence required.');
         $address=Rpc::address(getenv('BSC_RESERVE_ADDRESS')?:'');
         $policy=new Policy($this->db);
-        $verified=(new Verifier())->verify($hash,$index,(int)$policy->value('required_confirmations',15));
+        $verified=(new Verifier())->verify($hash,$index,$policy->confirmations());
         if(!$verified || !$verified['ready'] || $verified['to']!==$address)throw new DomainException('Reserve funding is not independently confirmed.');
         $q=$this->db->prepare('SELECT id FROM deposit_addresses WHERE address=?');$q->execute([$address]);
         if($q->fetchColumn())throw new DomainException('Reserve treasury cannot also be a customer deposit address.');

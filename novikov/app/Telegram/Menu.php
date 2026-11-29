@@ -35,6 +35,10 @@ final class Menu
             $user = $q->fetch();
         }
         if ($user['status'] !== 'active') return $this->screen($this->copy['restricted'], []);
+        $this->db->prepare('INSERT IGNORE INTO user_settings(user_id) VALUES (?)')->execute([$user['id']]);
+        $q=$this->db->prepare('SELECT language FROM user_settings WHERE user_id=?');$q->execute([$user['id']]);
+        $language=(string)$q->fetchColumn();
+        if(in_array($language,['en','ru','bn'],true))$this->copy=require dirname(__DIR__,2).'/translations/'.$language.'.php';
         $action = $isStart ? 'home' : $update['text'];
         if ($update['callback_id'] === null && !$isStart && $action !== '/help') $action = 'unknown';
         $back = [[$this->button('back','home')]];

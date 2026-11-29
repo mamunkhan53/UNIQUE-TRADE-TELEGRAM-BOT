@@ -2,16 +2,11 @@
 
 ## Current delivery status
 
-This is an initial PHP foundation, **not a completed platform or a production-ready financial service**.
-Implemented: PHP autoloading, MySQL/MariaDB PDO connection, version validation, initial migration runner,
-ledger posting with decimal arithmetic and account locking, fee calculation, secure CLI admin creation,
-and arithmetic tests. The PHP/Bootstrap administrator console now includes sign-in,
-secure sessions, CSRF checks, durable login limits, role checks and audit history.
-
-Not yet implemented: Telegram handlers, deposit scanning,
-withdrawal signing, investment products and settlement, referrals, automation, KYC/AML integrations,
-full immutable-ledger database protections.
-No operational financial endpoints are exposed.
+The PHP testnet operating application now includes database-backed administration,
+financial policy, investments, deposits, withdrawals, two-level referrals, Telegram
+flows, automation, CSV reports, audit and reconciliation. This is **not a production-ready
+real-money investment service**. Mainnet use and real-money operations are blocked in
+application code.
 
 ## Requirements and installation
 
@@ -24,8 +19,10 @@ Use a TLS-enabled MySQL connection and a trusted CA for remote hosting.
 2. Run `php novikov/bin/migrate.php` using an installation account with DDL privileges.
 3. Supply `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD` through a secure secret store.
 4. Run `php novikov/bin/create-admin.php`, then remove the initial password secret.
-5. Run `php novikov/tests/run.php`.
-6. Run `php novikov/tests/database.php` for persistent-schema ledger, concurrency, recovery, foreign-key, trigger, and migration checks. Use a test database server/account with CREATE/DROP DATABASE, table DDL, TRIGGER, and DML permissions. The suite creates a random `novikov_test_<hex>` schema, switches every fixture connection to it, and drops it in `finally`, including after failures. It never inserts fixtures into the configured application schema and fails rather than falling back when privileges are missing. PHP `proc_open` is required for independent concurrent connections. Errors suppress connection details; the last PASS line identifies progress. If the whole test runner is forcibly killed, an administrator must remove the leftover `novikov_test_<hex>` schema.
+5. Run the pure-PHP, Telegram and isolated operations checks listed below.
+6. Use `tests/database.php` only on a disposable database with CREATE/DROP DATABASE,
+   trigger, DDL, and DML rights. It fails safely instead of writing test fixtures to
+   the configured application database.
 
 The same suite can be run against MySQL 8.0+ and MariaDB 11.8.9+ by configuring the
 connection environment for each test server. A pass on one engine is not a claim
@@ -52,11 +49,13 @@ SameSite=Strict. Direct non-localhost HTTP cannot support login. Serve only
 PHP development server is for preview only. No production deployment is authorized.
 
 - `/login`: GET form, POST credentials and CSRF token.
-- `/`: authenticated dashboard available to all five defined roles.
+- `/`: live operations dashboard with actual database metrics, task status and configured integrations.
+- `/{users,packages,investments,deposits,withdrawals,transactions,referrals,reports,settings,staff,health}`:
+  permission-protected live operations pages with reviewed, audited forms and reports.
 - `/audit`: latest 100 actual audit events; super administrators and administrators only.
 - `/logout`: POST only, with CSRF token; destroys the session and clears its cookie.
-- Unlisted permissions are denied, including every financial action. No route or
-  dashboard control can enable real-money operations, regardless of database settings.
+- Mainnet and real-money operations are blocked. Testnet operations require separate
+  disabled-by-default settings, verified user eligibility and appropriately configured services.
 
 Sessions expire after 30 minutes idle or 8 hours absolute. IDs rotate on login and
 every 15 minutes; login also rotates CSRF. Active state, role and password fingerprint
@@ -77,7 +76,7 @@ Audit includes successful/failed/throttled login, logout, expiration/revocation,
 CSRF failures, denied access and audit viewing. Runtime failures return a generic 503
 without DSNs or credentials. Use a least-privilege runtime database account; migrations
 and installation should use a separate operator account. MFA, tamper-resistant audit
-retention, shared sessions and external integrations remain production gates.
+retention, shared sessions and third-party identity verification remain production gates.
 
 Run `php novikov/tests/admin-auth.php` against a disposable MySQL/MariaDB server
 with CREATE/DROP DATABASE permissions. It creates and removes its own random test
@@ -102,14 +101,27 @@ restrictions and isolated recovery tests. `post()` is accounting-only.
 
 ## Production gates
 
-This foundation must not accept funds. Complete the remaining modules and tests first.
-Provision the [restricted runtime database role](docs/database-permissions.md) after
-applying the append-only ledger migration. Integrate financial services with the atomic event boundary, and complete audit protections,
-administrator MFA, shared production sessions, reconciliation, and end-to-end financial event recovery tests.
-Use BSC testnet chain 97 with an explicitly configured test token; it is not mainnet USDT.
-Use an external isolated signing service, never private keys in the dashboard or database.
-Independent legal/compliance approval, custody arrangements and security review are required
-before real-money switches may be enabled. They currently default to false.
+This platform is BSC testnet-only. Testnet dependencies are not configured and testnet
+operations start disabled. See [operator runbooks](docs/operations.md) for the actual
+activation checklist, cron schedule, RPC policy, signer contract and external blockers.
+The checked-in defaults are not customer-facing investment terms. Configure risk disclosures
+and approved custody, identity, sanctions, jurisdiction controls and a funded tested reserve.
+The application deliberately exposes no UI for enabling real-money operations, and its
+policy layer always rejects mainnet.
+
+Run the local safe suites with:
+
+```sh
+php novikov/tests/run.php
+php novikov/tests/telegram.php
+php novikov/tests/telegram-database.php
+php novikov/tests/operations.php
+```
+
+The persistent-schema database/auth suites require a separately provisioned disposable
+test server with schema-creation privileges. The configured MariaDB app account lacks
+those privileges; do not expand production permissions to accommodate tests.
+Passing connection-local fixtures do not replace independent-server concurrency tests.
 
 The pre-existing Node starter packages are unrelated template scaffolding, not this
 application's backend. No PHP routes currently depend on them.

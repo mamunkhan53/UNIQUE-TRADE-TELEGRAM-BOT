@@ -21,6 +21,14 @@ final class Policy
             throw new DomainException('This operation is disabled. Only explicitly enabled BSC testnet operations are supported.');
         }
     }
+    public function confirmations():int
+    {
+        $value=$this->value('required_confirmations',15);
+        if(!is_int($value) || $value<15 || $value>100000) {
+            throw new DomainException('BSC testnet verification requires at least 15 confirmations and a valid configured limit.');
+        }
+        return $value;
+    }
     public function user(int $id): void
     {
         $q=$this->db->prepare('SELECT u.status,c.kyc_status,c.risk_status,c.country_code,s.terms_accepted FROM users u LEFT JOIN user_compliance c ON c.user_id=u.id LEFT JOIN user_settings s ON s.user_id=u.id WHERE u.id=?');

@@ -17,7 +17,7 @@ try {
     $db = Database::connect();
     // Shadow application tables with connection-local fixtures. Foreign-key
     // behavior is covered separately; no test users reach persistent tables.
-    foreach (['users','ledger_accounts','ledger_journals','ledger_entries','telegram_updates','telegram_outbox'] as $table) {
+    foreach (['users','user_settings','ledger_accounts','ledger_journals','ledger_entries','telegram_updates','telegram_outbox','financial_notifications','admin_activity_logs','telegram_admin_sessions','telegram_broadcasts','telegram_broadcast_recipients'] as $table) {
         $row = $db->query("SHOW CREATE TABLE `$table`")->fetch(PDO::FETCH_NUM);
         $ddl = preg_replace('/^CREATE TABLE /','CREATE TEMPORARY TABLE ',$row[1]);
         $ddl = preg_replace('/^\s*CONSTRAINT .*FOREIGN KEY.*\n/m','',$ddl);
@@ -107,10 +107,21 @@ try {
     $worker->run();
     verify(array_slice($fake->calls,-2) === ['answerCallbackQuery','editMessageText'],'callbacks acknowledge and edit existing message');
     verify((int)$db->query('SELECT COUNT(*) FROM ledger_entries')->fetchColumn() === 0,'worker never creates funds');
+    putenv('TELEGRAM_ADMIN_IDS=1001');
+    $adminBot=new \Novikov\Telegram\AdminBot($db);
+    $preview=$adminBot->respond(['telegram_id'=>1001,'text'=>'/broadcast active Isolated broadcast preview']);
+    verify(str_contains($preview['text'],'Isolated broadcast preview'),'broadcast content preview');
+    $nonce=$preview['reply_markup']['inline_keyboard'][0][0]['callback_data'];
+    $confirmed=$adminBot->respond(['telegram_id'=>1001,'text'=>$nonce]);
+    verify(str_contains($confirmed['text'],'recipients queued'),'confirmed broadcast queues durable recipients');
+    verify((int)$db->query('SELECT COUNT(*) FROM telegram_broadcast_recipients')->fetchColumn()===(int)$db->query('SELECT recipient_count FROM telegram_broadcasts')->fetchColumn(),'broadcast recipients match the confirmed preview');
+    $denied=(new \Novikov\Telegram\AdminBot($db))->respond(['telegram_id'=>555,'text'=>'/maintenance']);
+    verify($denied['text']==='Administrative access denied.','unlisted maintenance command denied');
     echo "$checks Telegram database checks passed using temporary tables. No live Telegram messages sent.\n";
 } catch (Throwable $e) {
     if (isset($db) && $db->inTransaction()) $db->rollBack();
     $driver = $e instanceof PDOException ? (int)($e->errorInfo[1] ?? 0) : 0;
-    fwrite(STDERR,'Telegram database check failed: ' . get_class($e) . " (driver $driver). Sensitive details suppressed.\n");
+    $safeMessage=$e instanceof PDOException?'database operation failed':$e->getMessage();
+    fwrite(STDERR,'Telegram database check failed: ' . get_class($e) . ' at ' . basename($e->getFile()) . ':' . $e->getLine() . " ($safeMessage; driver $driver).\n");
     exit(1);
 }

@@ -92,6 +92,7 @@ final class Mutations
                     if((str_contains($key,'percent') || str_starts_with($key,'referral_')) && bccomp($value,'100',18)>0)throw new DomainException('Rate cannot exceed 100%.');
                 }elseif(in_array($key,['required_confirmations','withdrawal_delay_hours','deposit_scan_cursor'],true)){
                     if(!ctype_digit($raw) || (int)$raw<1 || (int)$raw>2000000000)throw new DomainException('A positive integer is required.');
+                    if($key==='required_confirmations' && (int)$raw<15)throw new DomainException('At least 15 confirmations are required.');
                     $value=(int)$raw;
                 }elseif($key==='blocked_countries'){
                     $value=json_decode($raw,true);

@@ -13,7 +13,7 @@ nt_document_start('Administrator sign in', $base);
         <div class="login-narrative">
             <span class="eyebrow">Control before capital.</span>
             <h1>A clear view.<br>A defined boundary.</h1>
-            <p>The administrator workspace for NOVIKOV TRADE. Review the foundation, inspect activity, and keep financial operations out of scope.</p>
+            <p>The administrator operations console for NOVIKOV TRADE. Review recorded activity, manage testnet workflows and enforce account controls.</p>
             <div class="login-safety">
                 <strong><?= nt_icon('shield') ?> Safety is the starting point.</strong>
                 <p>BSC testnet 97 only. Real-money deposits, investments and withdrawals are disabled. This console must not accept funds.</p>
@@ -21,7 +21,7 @@ nt_document_start('Administrator sign in', $base);
         </div>
         <div class="login-story-footer">
             <span class="mono">BSC TESTNET / CHAIN 97</span>
-            <span>Foundation release</span>
+            <span>Testnet only</span>
         </div>
     </section>
     <div class="login-form-side">
