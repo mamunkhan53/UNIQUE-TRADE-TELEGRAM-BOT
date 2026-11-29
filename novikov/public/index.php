@@ -174,6 +174,13 @@ try {
     require dirname(__DIR__) . '/views/' . (in_array($page, ['mfa', 'recovery', 'recovery-codes'], true) ? 'security' : ($page === 'login' ? 'login' : 'dashboard')) . '.php';
 } catch (Throwable $e) {
     // Do not leak DSNs, SQL, request bodies, cookies, or credentials.
-    error_log('UNIQUE TRADE admin request failed: ' . get_class($e));
+    if ($e instanceof PDOException && \Novikov\AdminPdoDiagnostics::ENABLED) {
+        error_log('UNIQUE TRADE admin request failed: ' . json_encode(
+            \Novikov\AdminPdoDiagnostics::details($e, Database::diagnosticOperation()),
+            JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE
+        ));
+    } else {
+        error_log('UNIQUE TRADE admin request failed: ' . get_class($e));
+    }
     $stop(503, 'Administrator service unavailable. Check database migrations and secure configuration. Real-money operations remain disabled.');
 }

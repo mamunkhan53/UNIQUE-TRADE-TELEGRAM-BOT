@@ -7,8 +7,16 @@ use RuntimeException;
 
 final class Database
 {
+    private static string $diagnosticOperation = 'PDO connection establishment';
+
+    public static function diagnosticOperation(): string
+    {
+        return self::$diagnosticOperation;
+    }
+
     public static function connect(): PDO
     {
+        self::$diagnosticOperation = 'PDO connection establishment';
         foreach (['MYSQL_DSN', 'MYSQL_USER', 'MYSQL_PASSWORD'] as $name) {
             if (getenv($name) === false || getenv($name) === '') {
                 throw new RuntimeException("Missing required configuration: $name");
@@ -28,6 +36,7 @@ final class Database
             $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
         }
         $pdo = new PDO($dsn, getenv('MYSQL_USER'), getenv('MYSQL_PASSWORD'), $options);
+        self::$diagnosticOperation = 'SELECT VERSION()';
         $version = (string)$pdo->query('SELECT VERSION()')->fetchColumn();
         $isMariaDb = stripos($version, 'mariadb') !== false;
         $minimum = $isMariaDb ? '11.8.9' : '8.0.0';
@@ -35,7 +44,9 @@ final class Database
             || version_compare($matches[1], $minimum, '<')) {
             throw new RuntimeException('MySQL 8.0+ or MariaDB 11.8.9+ is required.');
         }
+        self::$diagnosticOperation = "SET time_zone = '+00:00'";
         $pdo->exec("SET time_zone = '+00:00'");
+        self::$diagnosticOperation = 'administrator request SQL';
         return $pdo;
     }
 }

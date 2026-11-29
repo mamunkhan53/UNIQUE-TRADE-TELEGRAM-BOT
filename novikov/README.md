@@ -99,6 +99,12 @@ of this fresh-schema setup.
 
 ## Administrator console
 
+Temporary PDO diagnostics are enabled by `AdminPdoDiagnostics::ENABLED`.
+They log SQLSTATE, numeric driver code, an allowlisted/redacted message, the
+connection operation, and source file/line on the server only. Raw exception
+messages, trace arguments, SQL parameters, and credentials are never logged.
+Set the constant to `false` after the current connection incident is resolved.
+
 `GET /healthz` (also `HEAD`) is a public process-liveness endpoint for publishing
 startup probes. It returns `{"status":"ok"}` without connecting to MySQL or
 starting a session; it does not report database readiness. Other methods return
