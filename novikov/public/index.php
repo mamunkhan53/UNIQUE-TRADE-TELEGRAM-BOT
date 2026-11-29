@@ -26,6 +26,19 @@ $stop = static function (int $status, string $message): never {
     exit;
 };
 try {
+    // Process liveness only: do not initialize sessions or contact MySQL here.
+    if ($route === '/healthz') {
+        header('Content-Type: application/json; charset=utf-8');
+        if (!in_array($method, ['GET', 'HEAD'], true)) {
+            header('Allow: GET, HEAD');
+            http_response_code(405);
+            echo '{"error":"method_not_allowed"}';
+            exit;
+        }
+        http_response_code(200);
+        if ($method === 'GET') echo '{"status":"ok"}';
+        exit;
+    }
     if ($route === '/webhooks/telegram') {
         require dirname(__DIR__) . '/webhooks/telegram.php';
         exit;

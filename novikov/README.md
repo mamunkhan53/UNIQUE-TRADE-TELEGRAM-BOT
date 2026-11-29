@@ -99,6 +99,12 @@ of this fresh-schema setup.
 
 ## Administrator console
 
+`GET /healthz` (also `HEAD`) is a public process-liveness endpoint for publishing
+startup probes. It returns `{"status":"ok"}` without connecting to MySQL or
+starting a session; it does not report database readiness. Other methods return
+405. All existing login and protected-route checks remain in place.
+Run `php novikov/tests/health.php` from the repository root to verify this boundary.
+
 The artifact wrapper starts PHP, not React or the unrelated Node API starter.
 For local development run `PORT=8080 BASE_PATH=/ php -S 0.0.0.0:8080 -t novikov/public novikov/router.php`.
 Use HTTPS at the reverse proxy; session cookies are always Secure, HttpOnly and
