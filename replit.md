@@ -1,45 +1,42 @@
-# [Project name]
+# UNIQUE TRADE
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+PHP administration application for the UNIQUE TRADE testnet operations platform.
 
-## Run & Operate
+## Run and verify
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- Preview: `artifacts/novikov-admin: web` (PHP development server).
+- PHP syntax: `pnpm --filter @workspace/unique-trade-admin run typecheck`.
+- Workspace typecheck: `pnpm run typecheck`.
+- Install Node workspace dependencies: `pnpm install --frozen-lockfile`.
+- Local PHP server: `PORT=8080 php -S 0.0.0.0:8080 -t novikov/public novikov/router.php`.
 
-## Stack
+## Runtime requirements
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- PHP 8.2 or newer with PDO MySQL, BCMath, OpenSSL, and Argon2 support.
+- MySQL 8.0+ or MariaDB 11.8.9+ for the application database.
+- Node.js 20+ and pnpm for workspace tooling and the unrelated API/mockup starter packages.
+- Runtime configuration is provided through Replit Secrets, not `.env` files.
 
-## Where things live
+## Database safety
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- Do not connect to, overwrite, or modify an existing or previous-project database.
+- Do not execute repository migration or seed scripts during imported-project setup.
+- No database connection, migration, or seed command was run as part of setup.
+- The application requires a separately provisioned fresh MySQL/MariaDB database and a
+  separately approved schema before its admin pages can operate. The currently configured
+  database secrets have not been used or verified as a fresh database.
+- Required runtime secrets include `MYSQL_DSN`, `MYSQL_USER`, `MYSQL_PASSWORD`, and a
+  `SESSION_SECRET` of at least 32 characters. Keep secret values out of source and logs.
 
-## Architecture decisions
+## Project layout
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- `novikov/`: PHP application, admin routes, workers, tests, and database-related code.
+- `artifacts/novikov-admin/`: Replit preview wrapper for the PHP admin application.
+- `artifacts/api-server/`, `artifacts/mockup-sandbox/`, `lib/`, and `scripts/`: imported
+  pnpm workspace starter packages; they are separate from the PHP application runtime.
+- `novikov/README.md`: application operation and security documentation.
 
-## Product
+## Operating boundary
 
-_Describe the high-level user-facing capabilities of this app once they exist._
-
-## User preferences
-
-_Populate as you build — explicit user instructions worth remembering across sessions._
-
-## Gotchas
-
-_Populate as you build — sharp edges, "always run X before Y" rules._
-
-## Pointers
-
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+This application is testnet-only. Real-money and mainnet operations are blocked in code.
+Do not configure or enable production financial operations as part of project setup.
