@@ -18,6 +18,3 @@ run = "pnpm --filter @workspace/unique-trade-admin run dev"
 build = ["php", "-l", "novikov/public/index.php"]
 run = ["php", "-d", "display_errors=0", "-S", "0.0.0.0:19308", "-t", "novikov/public", "novikov/router.php"]
 
-[services.env]
-PORT = "19308"
-BASE_PATH = "/"
