@@ -44,6 +44,11 @@ $isStatus = static function (string $key): bool {
 $isMono = static function (string $key): bool {
     return (bool) preg_match('/(^id$|_id$|hash|tx|address|wallet|_at$|date|time|code|ref)/i', $key);
 };
+$packageTypeLabels = [
+    'hourly_return' => 'Hourly Return',
+    'daily_return' => 'Daily Return',
+    'fixed_term_return' => 'Fixed-Term Return',
+];
 $statusClass = static function (string $v): string {
     $v = strtolower($v);
     if (preg_match('/(fail|reject|denied|error|cancel|block|suspend|down|disabled)/', $v)) return ' bad';
@@ -84,6 +89,7 @@ nt_workspace_start($page, $admin, $csrf, $base, $canAudit);
     <div class="panel-header">
         <h2 id="records-title">Records</h2>
         <span class="section-index">Page <?= nt_e($current) ?> · <?= nt_e(count($rows)) ?> shown</span>
+        <?php if ($page === 'packages'): ?><a class="ops-btn" href="<?= nt_e($routeUrl) ?>">Create package</a><?php endif; ?>
     </div>
     <div class="ops-toolbar">
         <form class="ops-search" method="get" action="<?= nt_e($routeUrl) ?>" role="search">
@@ -114,6 +120,7 @@ nt_workspace_start($page, $admin, $csrf, $base, $canAudit);
                     <?php foreach ($columns as $key => $label): ?>
                         <th scope="col"<?= $isMoney((string) $key) ? ' class="ops-money"' : '' ?>><?= nt_e($label) ?></th>
                     <?php endforeach; ?>
+                    <?php if ($page === 'packages'): ?><th scope="col">Actions</th><?php endif; ?>
                 </tr></thead>
                 <tbody>
                     <?php foreach ($rows as $row): $row = is_array($row) ? $row : []; ?>
@@ -124,6 +131,7 @@ nt_workspace_start($page, $admin, $csrf, $base, $canAudit);
                                 if (is_bool($raw)) { $raw = $raw ? 'Yes' : 'No'; }
                                 elseif (is_array($raw)) { $raw = json_encode($raw, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); }
                                 $val = $raw === null ? '' : (string) $raw;
+                                if ($key === 'investment_type') $val = $packageTypeLabels[$val] ?? $val;
                             ?>
                                 <?php if ($val === ''): ?>
                                     <td><span class="ops-null" aria-label="No value">—</span></td>
@@ -137,6 +145,9 @@ nt_workspace_start($page, $admin, $csrf, $base, $canAudit);
                                     <td class="ops-text"><?= nt_e($val) ?></td>
                                 <?php endif; ?>
                             <?php endforeach; ?>
+                            <?php if ($page === 'packages'): ?>
+                                <td><a class="ops-btn ghost" href="<?= nt_e($routeUrl . '?' . http_build_query(['edit' => (int)($row['id'] ?? 0)])) ?>">Edit</a></td>
+                            <?php endif; ?>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
@@ -185,6 +196,10 @@ nt_workspace_start($page, $admin, $csrf, $base, $canAudit);
                         $reqAttr = $req ? ' required aria-required="true"' : '';
                         $label = nt_e($field['label'] ?? $name) . ($req ? '<span class="ops-req" aria-hidden="true">*</span>' : '');
                     ?>
+                        <?php if ($type === 'hidden'): ?>
+                            <input type="hidden" name="<?= nt_e($name) ?>" value="<?= nt_e($value) ?>">
+                            <?php continue; ?>
+                        <?php endif; ?>
                         <div class="ops-field">
                             <?php if ($type === 'checkbox'): ?>
                                 <label class="ops-check" for="<?= $id ?>">
@@ -214,6 +229,7 @@ nt_workspace_start($page, $admin, $csrf, $base, $canAudit);
                                     <input id="<?= $id ?>" class="form-control<?= $inputType === 'number' ? ' mono' : '' ?>" type="<?= $inputType ?>" name="<?= nt_e($name) ?>"<?= $inputType !== 'password' ? ' value="' . nt_e($value) . '"' : '' ?><?= $extra ?><?= $inputType === 'number' ? ' inputmode="decimal"' : '' ?><?= $inputType === 'password' ? ' autocomplete="new-password"' : '' ?><?= $reqAttr ?>>
                                 <?php endif; ?>
                             <?php endif; ?>
+                            <?php if (!empty($field['hint'])): ?><small class="form-text text-muted"><?= nt_e($field['hint']) ?></small><?php endif; ?>
                         </div>
                     <?php endforeach; ?>
                     <?php if (!empty($form['warning'])): ?>

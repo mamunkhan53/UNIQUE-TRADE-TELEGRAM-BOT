@@ -33,7 +33,7 @@ final class Mutations
     {
         if(!self::can($this->admin['role'],$route))throw new DomainException('You do not have permission to perform this action.');
         $action=$this->text($input,'action',64);
-        $reason=$this->text($input,'reason',400);
+        $reason=$route==='packages' && $action==='package_save'?'':$this->text($input,'reason',400);
         $actor=(int)$this->admin['id'];
         if($route==='investments' && $action==='performance_result') {
             (new \Novikov\Investment\Service($this->db))->result($this->text($input,'id',32),$this->text($input,'payout',40),$reason,$actor);
@@ -58,16 +58,36 @@ final class Mutations
         $this->db->beginTransaction();
         try {
             if($route==='packages' && $action==='package_save') {
-                $name=$this->text($input,'name',64); $description=$this->text($input,'description',5000);
+                $id=isset($input['id']) && $input['id']!==''?$this->integer($input,'id',2000000000):null;
+                $name=$this->text($input,'name',64);
                 $min=Amount::positive($this->text($input,'minimum',40)); $max=Amount::positive($this->text($input,'maximum',40));
-                $duration=$this->integer($input,'duration_hours',87600);
+                $type=$this->text($input,'investment_type',32);
+                if(!in_array($type,['hourly_return','daily_return','fixed_term_return'],true))throw new DomainException('Invalid investment type.');
+                $durationUnit=$this->text($input,'duration_unit',8);
+                if(!in_array($durationUnit,['hours','days'],true) || ($type==='hourly_return' && $durationUnit!=='hours') || ($type==='daily_return' && $durationUnit!=='days'))throw new DomainException('Choose hours for hourly returns and days for daily returns.');
+                $durationValue=$this->integer($input,'duration',87600);
+                if($durationUnit==='days' && $durationValue>3650)throw new DomainException('Duration cannot exceed 3,650 days.');
+                $duration=$durationUnit==='hours'?$durationValue:$durationValue*24;
                 $rate=$this->text($input,'rate',20);
-                if(!preg_match('/^(?:[0-9]|[1-9][0-9]|100)(?:\.[0-9]{1,4})?$/D',$rate) || bccomp($rate,'100',4)>0 || bccomp($max,$min,18)<0)throw new DomainException('Invalid rate or package limits.');
-                $model=$this->text($input,'model',20);
-                if(!in_array($model,['fixed','performance'],true))throw new DomainException('Invalid product model.');
+                if(!preg_match('/^(?:[0-9]|[1-9][0-9]|100)(?:\.[0-9]{1,4})?$/D',$rate) || bccomp($rate,'0',4)<=0 || bccomp($rate,'100',4)>0 || bccomp($max,$min,18)<0)throw new DomainException('Invalid rate or package limits.');
                 $active=($input['active']??'0')==='1'?1:0;
-                $this->db->prepare('INSERT INTO investment_packages(name,description,minimum,maximum,duration_hours,rate,model,active) VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE description=VALUES(description),minimum=VALUES(minimum),maximum=VALUES(maximum),duration_hours=VALUES(duration_hours),rate=VALUES(rate),model=VALUES(model),active=VALUES(active),terms_version=terms_version+1')
-                    ->execute([$name,$description,$min,$max,$duration,$rate,$model,$active]);
+                $interval=match($type){'hourly_return'=>1,'daily_return'=>24,default=>0};
+                $duplicate=$this->db->prepare('SELECT id FROM investment_packages WHERE name=? AND (? IS NULL OR id<>?)');
+                $duplicate->execute([$name,$id,$id]);
+                if($duplicate->fetchColumn())throw new DomainException('A package with this name already exists.');
+                if($id!==null) {
+                    $lock=$this->db->prepare('SELECT id FROM investment_packages WHERE id=? FOR UPDATE');
+                    $lock->execute([$id]);
+                    if(!$lock->fetchColumn())throw new DomainException('Package not found.');
+                    $this->db->prepare('UPDATE investment_packages SET name=?,minimum=?,maximum=?,duration_hours=?,rate=?,model=\'fixed\',investment_type=?,payout_interval_hours=?,active=?,terms_version=terms_version+1 WHERE id=?')
+                        ->execute([$name,$min,$max,$duration,$rate,$type,$interval,$active,$id]);
+                    $reason="Package $id updated ($type, $rate%)";
+                }else{
+                    $this->db->prepare('INSERT INTO investment_packages(name,description,minimum,maximum,duration_hours,rate,model,investment_type,payout_interval_hours,active) VALUES (?,\'\',?,?,?,? ,\'fixed\',?,?,?)')
+                        ->execute([$name,$min,$max,$duration,$rate,$type,$interval,$active]);
+                    $id=(int)$this->db->lastInsertId();
+                    $reason="Package $id created ($type, $rate%)";
+                }
             }elseif($route==='users' && $action==='user_review') {
                 $id=$this->integer($input,'id');
                 $status=$this->text($input,'status',20); $kyc=$this->text($input,'kyc_status',20); $risk=$this->text($input,'risk_status',20);

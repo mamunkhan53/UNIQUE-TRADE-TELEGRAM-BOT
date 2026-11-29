@@ -58,7 +58,13 @@ final class FinanceBot
                 $q=$this->db->prepare('SELECT * FROM investment_packages WHERE id=? AND active=1');$q->execute([$package]);$p=$q->fetch();
                 if(!$p || bccomp($amount,$p['minimum'],18)<0 || bccomp($amount,$p['maximum'],18)>0)throw new DomainException('Amount is outside package limits.');
                 $nonce=$this->save($id,'investment_confirm',['package'=>$package,'amount'=>$amount]);
-                return $this->screen("Confirm investment\nPackage: ".$p['name']."\nPrincipal: $amount USDT\nDuration: ".$p['duration_hours']." hours\nConfigured rate: ".$p['rate']."%\nModel: ".$p['model']."\n".$p['description']."\nThis is BSC testnet. Projected returns are not received earnings.",[[$this->button('Confirm investment',"invest_confirm:$nonce")],[$this->button('Cancel','cancel')]]);
+                $type=$p['investment_type']??'fixed_term_return';
+                $hourly=$type==='hourly_return';
+                $duration=$hourly?(int)$p['duration_hours']:(int)$p['duration_hours']/24;
+                $durationUnit=$hourly?'hours':'days';
+                $rateUnit=match($type){'hourly_return'=>'per hour','daily_return'=>'per day',default=>'for the full term'};
+                $schedule=match($type){'hourly_return'=>'Paid every hour from funded reserves','daily_return'=>'Paid every day from funded reserves',default=>'Paid once at maturity from funded reserves'};
+                return $this->screen("Confirm investment\nPackage: ".$p['name']."\nPrincipal: $amount USDT\nDuration: $duration $durationUnit\nConfigured rate: ".$p['rate']."% $rateUnit\nPayout schedule: $schedule\n".$p['description']."\nThis is BSC testnet. Configured returns are not received earnings and are paid only when reserves are available.",[[$this->button('Confirm investment',"invest_confirm:$nonce")],[$this->button('Cancel','cancel')]]);
             }
             if($session['stage']==='withdrawal_amount') {
                 $quote=Amount::withdrawal(trim($action),(string)$policy->value('withdrawal_fee_percent','1'));
@@ -87,9 +93,18 @@ final class FinanceBot
             return $this->screen('Available balance: '.$accounts->balance($accounts->user($id)).' USDT',[[$this->button('Deposit details','deposit')]]);
         }
         if($action==='fin:packages'){
-            $rows=$this->db->query('SELECT id,name,minimum,maximum,duration_hours,rate FROM investment_packages WHERE active=1 ORDER BY id LIMIT 20')->fetchAll();$buttons=[];
+            $rows=$this->db->query('SELECT id,name,minimum,maximum,duration_hours,rate,investment_type FROM investment_packages WHERE active=1 ORDER BY id LIMIT 20')->fetchAll();$buttons=[];
             $text="Available packages\n";
-            foreach($rows as $p){$text.="\n".$p['name'].": ".$p['minimum'].'–'.$p['maximum']." USDT, ".$p['duration_hours']." hours, ".$p['rate']."% configured return";$buttons[]=[ $this->button($p['name'],'package:'.$p['id']) ];}
+            foreach($rows as $p){
+                $type=$p['investment_type']??'fixed_term_return';
+                $hourly=$type==='hourly_return';
+                $duration=$hourly?(int)$p['duration_hours']:(int)$p['duration_hours']/24;
+                $durationUnit=$hourly?'hours':'days';
+                $rateUnit=match($type){'hourly_return'=>'per hour','daily_return'=>'per day',default=>'for the full term'};
+                $schedule=match($type){'hourly_return'=>'hourly payout','daily_return'=>'daily payout',default=>'payout at maturity'};
+                $text.="\n".$p['name'].": ".$p['minimum'].'–'.$p['maximum']." USDT · $duration $durationUnit · ".$p['rate']."% $rateUnit · $schedule";
+                $buttons[]=[ $this->button($p['name'],'package:'.$p['id']) ];
+            }
             return $this->screen($rows?$text:"No investment packages are currently active.",$buttons);
         }
         if(preg_match('/^fin:package:([0-9]{1,10})$/D',$action,$match)){
@@ -166,6 +181,10 @@ final class FinanceBot
             foreach(array_slice($rows,0,5) as $i){
                 $terms=json_decode($i['terms'],true);$text.="\n".$i['id']."\n".$terms['name']." · ".$i['principal']." USDT\nStatus: ".$i['status']."\nMaturity: ".$i['matures_at']." UTC\n";
                 if($i['settlement_amount']!==null)$text.='Settled amount: '.$i['settlement_amount']." USDT\n";
+                elseif(in_array($terms['investment_type']??'fixed_term_return',['hourly_return','daily_return'],true)){
+                    $unit=($terms['investment_type']??'')==='hourly_return'?'hour':'day';
+                    $text.='Configured rate: '.$terms['rate']."% per $unit · funded payout periods paid: ".(int)($i['payouts_paid']??0)."\n";
+                }
                 elseif($terms['model']==='fixed')$text.='Configured contractual amount at maturity: '.bcadd($i['principal'],bcdiv(bcmul($i['principal'],$terms['rate'],22),'100',18),18)." USDT\n";
                 else $text.="Performance-based outcome: determined from approved realized results at settlement.\n";
             }
@@ -175,7 +194,12 @@ final class FinanceBot
         }
         if($action==='fin:examples'){
             $text="Illustrative calculations only; not received or guaranteed trading results.\n";
-            foreach($this->db->query('SELECT name,rate FROM investment_packages ORDER BY id')->fetchAll() as $p)$text.="\n".$p['name'].": 100 USDT → ".bcadd('100',bcdiv(bcmul('100',$p['rate'],22),'100',18),18).' USDT';
+            foreach($this->db->query('SELECT name,rate,investment_type FROM investment_packages ORDER BY id')->fetchAll() as $p){
+                $type=$p['investment_type']??'fixed_term_return';
+                if($type==='hourly_return')$text.="\n".$p['name'].": 100 USDT → ".bcdiv(bcmul('100',$p['rate'],22),'100',18)." USDT configured per hour";
+                elseif($type==='daily_return')$text.="\n".$p['name'].": 100 USDT → ".bcdiv(bcmul('100',$p['rate'],22),'100',18)." USDT configured per day";
+                else $text.="\n".$p['name'].": 100 USDT → ".bcadd('100',bcdiv(bcmul('100',$p['rate'],22),'100',18),18)." USDT configured at maturity";
+            }
             return $this->screen($text);
         }
         if($action==='fin:analytics'){

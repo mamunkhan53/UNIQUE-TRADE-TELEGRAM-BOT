@@ -29,7 +29,13 @@ final class Service
         if (!$p || bccomp($amount,$p['minimum'],18)<0 || bccomp($amount,$p['maximum'],18)>0) throw new DomainException('Package unavailable or amount outside package limits.');
         $available=$this->accounts->user($user);
         $invested=$this->accounts->user($user,'invested');
-        $terms=['name'=>$p['name'],'rate'=>$p['rate'],'model'=>$p['model'],'duration_hours'=>(int)$p['duration_hours'],'version'=>(int)$p['terms_version'],'description'=>$p['description']];
+        $terms=[
+            'name'=>$p['name'],'rate'=>$p['rate'],'model'=>$p['model'],
+            'investment_type'=>$p['investment_type']??'fixed_term_return',
+            'payout_interval_hours'=>(int)($p['payout_interval_hours']??0),
+            'duration_hours'=>(int)$p['duration_hours'],'version'=>(int)$p['terms_version'],
+            'description'=>$p['description'],
+        ];
         (new Ledger($this->db))->postEvent("investment:$requestId",$requestId,'Investment principal reservation',[
             Accounts::entry($available,'debit',$amount),Accounts::entry($invested,'credit',$amount),
         ],['type'=>'investment-open','id'=>$requestId,'user'=>$user,'package'=>$package,'amount'=>$amount,'terms'=>$terms],
@@ -37,19 +43,21 @@ final class Service
             $this->policy->enabled('investments'); $this->policy->user($user);
             $q=$db->prepare('SELECT * FROM investment_packages WHERE id=? FOR UPDATE'); $q->execute([$package]); $current=$q->fetch();
             if (!$current['active'] || (int)$current['terms_version']!==(int)$p['terms_version']) throw new DomainException('Package terms changed. Review again.');
-            $db->prepare('INSERT INTO investments(id,user_id,package_id,principal,terms,matures_at,journal_id) VALUES (?,?,?,?,?,TIMESTAMPADD(HOUR,?,UTC_TIMESTAMP(6)),?)')
-                ->execute([$requestId,$user,$package,$amount,json_encode($terms,JSON_THROW_ON_ERROR),$terms['duration_hours'],$journal]);
+            $db->prepare('INSERT INTO investments(id,user_id,package_id,principal,terms,matures_at,next_payout_at,journal_id) VALUES (?,?,?,?,?,TIMESTAMPADD(HOUR,?,UTC_TIMESTAMP(6)),IF(? > 0,TIMESTAMPADD(HOUR,?,UTC_TIMESTAMP(6)),NULL),?)')
+                ->execute([$requestId,$user,$package,$amount,json_encode($terms,JSON_THROW_ON_ERROR),$terms['duration_hours'],$terms['payout_interval_hours'],$terms['payout_interval_hours'],$journal]);
             Accounts::notify($db,"investment:$requestId",$user,"Investment activated\nReference: $requestId\nPackage: ".$terms['name']."\nPrincipal: $amount USDT\nTestnet only. Projected returns are not received earnings.");
         });
         return $requestId;
     }
     public function settle(string $id): void
     {
+        $this->processScheduledPayouts($id);
         $q=$this->db->prepare("SELECT * FROM investments WHERE id=? AND status IN ('active','matured') AND matures_at<=UTC_TIMESTAMP(6)");
         $q->execute([$id]); $i=$q->fetch(); if (!$i) return;
         $terms=json_decode($i['terms'],true,32,JSON_THROW_ON_ERROR);
         $user=(int)$i['user_id']; $principal=$i['principal'];
-        $profit=bcdiv(bcmul($principal,$terms['rate'],22),'100',18);
+        $type=$terms['investment_type']??'fixed_term_return';
+        $profit=$type==='fixed_term_return'?bcdiv(bcmul($principal,$terms['rate'],22),'100',18):'0';
         $loss='0';
         if ($terms['model']==='performance') {
             $q=$this->db->prepare('SELECT * FROM performance_results WHERE investment_id=?');$q->execute([$id]);$result=$q->fetch();
@@ -70,11 +78,45 @@ final class Service
         (new Ledger($this->db))->postEvent("maturity:$id",$id,'Funded investment maturity settlement',$entries,
             ['type'=>'investment-maturity','id'=>$id,'principal'=>$principal,'profit'=>$profit,'loss'=>$loss],
             function(PDO $db,int $journal) use($id,$returned,$profit,$loss,$user): void {
-                $q=$db->prepare("UPDATE investments SET status='completed',settled_at=UTC_TIMESTAMP(6),settlement_amount=?,settlement_journal_id=? WHERE id=? AND status IN ('active','matured') AND matures_at<=UTC_TIMESTAMP(6)");
+                $q=$db->prepare("UPDATE investments SET status='completed',settled_at=UTC_TIMESTAMP(6),settlement_amount=?,settlement_journal_id=? WHERE id=? AND status IN ('active','matured') AND matures_at<=UTC_TIMESTAMP(6) AND (next_payout_at IS NULL OR next_payout_at>UTC_TIMESTAMP(6))");
                 $q->execute([bcadd($returned,$profit,18),$journal,$id]);
                 if ($q->rowCount()!==1) throw new DomainException('Investment no longer eligible for settlement.');
                 Accounts::notify($db,"maturity:$id",$user,"Investment settled\nReference: $id\nReturned principal: $returned USDT\nFunded earnings: $profit USDT\nRealized loss: $loss USDT");
             });
+    }
+    private function processScheduledPayouts(string $id):void
+    {
+        // Catch up missed intervals in bounded batches; reserve shortages leave the
+        // current interval due and are retried without advancing the schedule.
+        for($batch=0;$batch<100;$batch++) {
+            $q=$this->db->prepare("SELECT * FROM investments WHERE id=? AND status='active' AND next_payout_at<=UTC_TIMESTAMP(6)");
+            $q->execute([$id]);$i=$q->fetch();
+            if(!$i)return;
+            $terms=json_decode($i['terms'],true,32,JSON_THROW_ON_ERROR);
+            $type=$terms['investment_type']??'fixed_term_return';
+            $interval=(int)($terms['payout_interval_hours']??0);
+            if(!in_array($type,['hourly_return','daily_return'],true) || $interval<1) {
+                throw new DomainException('Invalid scheduled return terms.');
+            }
+            $amount=bcdiv(bcmul($i['principal'],$terms['rate'],22),'100',18);
+            if(bccomp($amount,'0',18)<=0)throw new DomainException('Scheduled return must be greater than zero.');
+            $period=(int)$i['payouts_paid']+1;
+            $key="investment-income:{$i['id']}:$period";
+            $available=$this->accounts->user((int)$i['user_id']);
+            (new Ledger($this->db))->postEvent($key,$i['id'],'Scheduled funded investment return',[
+                Accounts::entry($this->accounts->find('platform:reserve'),'debit',$amount),
+                Accounts::entry($available,'credit',$amount),
+            ],[
+                'type'=>'investment-scheduled-return','version'=>1,'investment'=>$i['id'],
+                'period'=>$period,'scheduled_amount'=>$amount,'scheduled_at'=>$i['next_payout_at'],
+                'investment_type'=>$type,
+            ],function(PDO $db,int $journal) use($i,$interval,$period,$amount,$key):void {
+                $update=$db->prepare("UPDATE investments SET payouts_paid=?,next_payout_at=TIMESTAMPADD(HOUR,?,next_payout_at) WHERE id=? AND status='active' AND payouts_paid=? AND next_payout_at=? AND next_payout_at<=UTC_TIMESTAMP(6)");
+                $update->execute([$period,$interval,$i['id'],$period-1,$i['next_payout_at']]);
+                if($update->rowCount()!==1)throw new DomainException('Investment payout schedule changed; retry safely.');
+                Accounts::notify($db,$key,(int)$i['user_id'],"Scheduled investment return paid\nReference: ".$i['id']."\nPeriod: $period\nAmount: $amount USDT\nThis return was funded from the platform reserve.");
+            });
+        }
     }
     public function result(string $id,string $payout,string $evidence,int $admin):void
     {

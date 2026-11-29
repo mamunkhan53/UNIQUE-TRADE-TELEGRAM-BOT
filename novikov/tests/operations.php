@@ -79,6 +79,17 @@ try {
         $data=(new \Novikov\Admin\Operations($db,['id'=>1,'role'=>'super_admin']))->data($route,'',1);
         check(is_array($data['rows']) && is_array($data['forms']),"admin $route route data");
     }
+    $packageAdmin=new \Novikov\Admin\Mutations($db,['id'=>1,'role'=>'super_admin']);
+    $packageAdmin->run('packages',['action'=>'package_save','name'=>'Hourly package','minimum'=>'10','maximum'=>'1000','duration'=>'2','duration_unit'=>'hours','rate'=>'0.5','investment_type'=>'hourly_return','active'=>'1']);
+    $hourlyId=(int)$db->query("SELECT id FROM investment_packages WHERE name='Hourly package'")->fetchColumn();
+    check($hourlyId>0 && (int)$db->query("SELECT payout_interval_hours FROM investment_packages WHERE id=$hourlyId")->fetchColumn()===1,'hourly package creation needs no description or reason');
+    $packageAdmin->run('packages',['action'=>'package_save','id'=>(string)$hourlyId,'name'=>'Renamed daily package','minimum'=>'10','maximum'=>'1000','duration'=>'3','duration_unit'=>'days','rate'=>'2','investment_type'=>'daily_return','active'=>'1']);
+    check((int)$db->query("SELECT COUNT(*) FROM investment_packages WHERE id=$hourlyId")->fetchColumn()===1 && $db->query("SELECT investment_type FROM investment_packages WHERE id=$hourlyId")->fetchColumn()==='daily_return' && (int)$db->query("SELECT duration_hours FROM investment_packages WHERE id=$hourlyId")->fetchColumn()===72,'package edit updates type and converts day duration');
+    $editData=(new \Novikov\Admin\Operations($db,['id'=>1,'role'=>'super_admin']))->data('packages','',1,$hourlyId);
+    $editFields=array_column($editData['forms'][0]['fields'],'value','name');
+    check($editData['forms'][0]['title']==='Edit investment package' && $editFields['name']==='Renamed daily package' && $editFields['investment_type']==='daily_return' && (int)$editFields['duration']===3 && $editFields['duration_unit']==='days' && !array_key_exists('description',$editFields) && !array_key_exists('reason',$editFields),'edit form loads current values without removed fields');
+    $packageAdmin->run('packages',['action'=>'package_save','name'=>'Fixed-term package','minimum'=>'10','maximum'=>'1000','duration'=>'30','duration_unit'=>'days','rate'=>'15','investment_type'=>'fixed_term_return','active'=>'0']);
+    check((int)$db->query("SELECT duration_hours FROM investment_packages WHERE name='Fixed-term package'")->fetchColumn()===720,'fixed-term package stores a 30-day maturity');
     $result=(new \Novikov\Finance\Reconciliation($db))->run();
     check(array_sum(array_map('count',$result))===0,'business records reconcile with ledger');
     $db->exec("UPDATE system_settings SET setting_value='true' WHERE setting_key='testnet_investments_enabled'");
@@ -90,6 +101,16 @@ try {
     $service->settle($pid);
     check(bccomp($accounts->balance($available),'103',18)===0,'realized loss reduces returned principal');
     check(bccomp($db->query("SELECT settlement_amount FROM investments WHERE id='$pid'")->fetchColumn(),'18',18)===0,'performance payout recorded');
+    $db->exec("INSERT INTO investment_packages(id,name,description,minimum,maximum,duration_hours,rate,active,investment_type,payout_interval_hours) VALUES(3,'Hourly payout fixture','',1,1000,2,0.5,1,'hourly_return',1)");
+    $incomeId=str_repeat('c',32);$incomeBefore=$accounts->balance($available);$service->open(1,3,'10',$incomeId);
+    $db->exec("UPDATE investments SET next_payout_at=TIMESTAMPADD(SECOND,-30,UTC_TIMESTAMP(6)) WHERE id='$incomeId'");
+    $service->settle($incomeId);
+    check((int)$db->query("SELECT payouts_paid FROM investments WHERE id='$incomeId'")->fetchColumn()===1,'hourly return pays the first scheduled period');
+    $db->exec("UPDATE investments SET next_payout_at=TIMESTAMPADD(SECOND,-30,UTC_TIMESTAMP(6)),matures_at=TIMESTAMPADD(HOUR,-1,UTC_TIMESTAMP(6)) WHERE id='$incomeId'");
+    $service->settle($incomeId);
+    check($db->query("SELECT status FROM investments WHERE id='$incomeId'")->fetchColumn()==='completed' && bccomp($accounts->balance($available),bcadd($incomeBefore,'0.1',18),18)===0,'hourly return pays at maturity and returns principal');
+    $journalCount=(int)$db->query('SELECT COUNT(*) FROM ledger_journals')->fetchColumn();$service->settle($incomeId);
+    check((int)$db->query('SELECT COUNT(*) FROM ledger_journals')->fetchColumn()===$journalCount,'scheduled payout replay does not duplicate ledger events');
     $reserve=$accounts->balance($accounts->find('platform:reserve'));
     $ledger->post('drain-fixture-reserve','isolated','Temporary funding exhaustion fixture',[
         Accounts::entry($accounts->find('platform:reserve'),'debit',$reserve),Accounts::entry($accounts->find('platform:fees'),'credit',$reserve)]);

@@ -8,12 +8,12 @@ final class Operations
 {
     public const ROUTES=['users','packages','investments','deposits','withdrawals','transactions','referrals','reports','settings','staff','health'];
     public function __construct(private PDO $db,private array $admin) {}
-    public function data(string $route,string $search,int $page):array
+    public function data(string $route,string $search,int $page,?int $editId=null):array
     {
         if(in_array($route,['staff','settings'],true) && $this->admin['role']!=='super_admin')throw new DomainException('Only Super Admin may access this section.');
         $definitions=[
             'users'=>["u.id,u.telegram_id,u.username,u.status,c.kyc_status,c.risk_status,c.country_code,(SELECT wa.id FROM withdrawal_addresses wa WHERE wa.user_id=u.id ORDER BY wa.id DESC LIMIT 1) AS wallet_id,(SELECT wa.address FROM withdrawal_addresses wa WHERE wa.user_id=u.id ORDER BY wa.id DESC LIMIT 1) AS withdrawal_wallet,(SELECT wa.verified FROM withdrawal_addresses wa WHERE wa.user_id=u.id ORDER BY wa.id DESC LIMIT 1) AS wallet_verified,(SELECT COALESCE(SUM(CASE WHEN e.side='credit' THEN e.amount ELSE -e.amount END),0) FROM ledger_accounts a LEFT JOIN ledger_entries e ON e.account_id=a.id WHERE a.code=CONCAT('user:',u.id,':available')) AS balance,u.created_at",'users u LEFT JOIN user_compliance c ON c.user_id=u.id','u.id','u.username','u.telegram_id'],
-            'packages'=>['id,name,minimum,maximum,duration_hours,rate,model,active,terms_version','investment_packages','id','name','id'],
+            'packages'=>["id,name,investment_type,minimum,maximum,CASE WHEN investment_type='hourly_return' OR MOD(duration_hours,24)<>0 THEN CONCAT(duration_hours,' hours') ELSE CONCAT(duration_hours DIV 24,' days') END AS duration,rate,active,terms_version",'investment_packages','id','name','id'],
             'investments'=>['i.id,i.user_id,p.name AS package,i.principal,i.status,i.created_at,i.matures_at,i.settlement_amount','investments i JOIN investment_packages p ON p.id=i.package_id','i.id','i.id','i.user_id'],
             'deposits'=>['id,user_id,amount,address,tx_hash,log_index,confirmations,status,created_at','deposits','id','tx_hash','user_id'],
             'withdrawals'=>['id,user_id,address,net_amount,fee,total,status,tx_hash,created_at','withdrawals','id','id','user_id'],
@@ -31,11 +31,18 @@ final class Operations
         if($route==='reports')$sql.=' GROUP BY a.id,a.code,a.user_id,a.normal_side';
         $sql.=" ORDER BY $order DESC LIMIT 26 OFFSET ".(($page-1)*25);
         $q=$this->db->prepare($sql);$q->execute($params);$rows=$q->fetchAll();
+        $editPackage=null;
+        if($route==='packages' && $editId!==null) {
+            $edit=$this->db->prepare('SELECT * FROM investment_packages WHERE id=?');
+            $edit->execute([$editId]);
+            $editPackage=$edit->fetch();
+            if(!$editPackage)throw new DomainException('Package not found.');
+        }
         $columnLabels=[];
         for($i=0;$i<$q->columnCount();$i++) { $key=$q->getColumnMeta($i)['name']; $columnLabels[$key]=ucwords(str_replace('_',' ',$key)); }
         $metrics=$this->metrics();
         return ['title'=>ucfirst($route),'description'=>$route==='reports'?'Ledger balances, not projected trading income. Each entry is an accounting movement; totals are not trading profit.':'Live database records. Financial operations remain testnet-only and subject to policy checks.',
-            'columns'=>$columnLabels,'rows'=>array_slice($rows,0,25),'metrics'=>$metrics,'forms'=>$this->forms($route),'search'=>$search,'page'=>$page,'has_next'=>count($rows)>25];
+            'columns'=>$columnLabels,'rows'=>array_slice($rows,0,25),'metrics'=>$metrics,'forms'=>$this->forms($route,$editPackage),'search'=>$search,'page'=>$page,'has_next'=>count($rows)>25,'edit_package'=>$editPackage];
     }
     private function metrics():array
     {
@@ -57,23 +64,34 @@ final class Operations
         foreach(['Telegram bot'=>'TELEGRAM_BOT_TOKEN','Telegram webhook secret'=>'TELEGRAM_WEBHOOK_SECRET','Primary BSC RPC'=>'BSC_RPC_URL','Independent BSC RPC'=>'BSC_RPC_VERIFY_URL','Authorized signer'=>'SIGNING_SERVICE_TOKEN','Custody test token'=>'BSC_TEST_TOKEN_CONTRACT'] as $label=>$variable)$integrations[$label]=getenv($variable)?'Configured; live operation not established by this status':'Missing configuration';
         return ['metrics'=>$metrics,'jobs'=>$this->db->query('SELECT * FROM job_runs ORDER BY name')->fetchAll(),'integrations'=>$integrations];
     }
-    private function forms(string $route):array
+    private function forms(string $route,?array $editPackage=null):array
     {
         if(!Mutations::can($this->admin['role'],$route))return [];
         $field=static fn(string $name,string $label,string $type='text',array $extra=[])=>['name'=>$name,'label'=>$label,'type'=>$type,'required'=>true]+$extra;
         $reason=$field('reason','Documented reason / evidence reference');
         $id=$field('id','Record ID');
-        $form=static fn(string $title,string $action,array $fields,string $warning='')=>['title'=>$title,'action'=>$action,'fields'=>$fields,'submit'=>'Save and audit','warning'=>$warning];
+        $form=static fn(string $title,string $action,array $fields,string $warning='')=>['title'=>$title,'action'=>$action,'fields'=>$fields,'submit'=>'Save','warning'=>$warning];
+        $durationUnit=$editPackage && ($editPackage['investment_type']==='hourly_return' || (int)$editPackage['duration_hours']%24!==0)?'hours':'days';
+        $durationValue=$editPackage?($durationUnit==='hours'?(int)$editPackage['duration_hours']:(int)$editPackage['duration_hours']/24):'30';
         $roles=['super_admin'=>'Super Admin','administrator'=>'Administrator','finance_manager'=>'Finance Manager','support_manager'=>'Support Manager','analyst'=>'Read-only Analyst'];
         return match($route) {
             'investments'=>[$form('Approve realized performance result','performance_result',[$id,$field('payout','Actual total payout including returned principal (USDT)'),$reason],
                 'For mature performance-based products only. Record independently verified trading/custody evidence. Losses reduce both returned principal and custody assets. Positive earnings must be funded from reserves. This is not a manual profit generator.')],
-            'packages'=>[$form('Create or update package','package_save',[
-                $field('name','Package name (same name updates existing package)'),$field('description','Legally reviewed product terms and risk disclosure','textarea'),
-                $field('minimum','Minimum USDT'),$field('maximum','Maximum USDT'),$field('duration_hours','Duration in hours','number',['min'=>'1','max'=>'87600']),
-                $field('rate','Return percentage (not trading performance)'),$field('model','Settlement model','select',['options'=>['fixed'=>'Funded fixed-term contractual','performance'=>'Approved realized-performance result required']]),
-                $field('active','Enable package','checkbox',['required'=>false]),$reason,
-            ],'Existing investment terms are snapshotted and will not change. Earnings require an actually funded reserve; no guaranteed trading claims are permitted.')],
+            'packages'=>[$form($editPackage?'Edit investment package':'Create investment package','package_save',[
+                ['name'=>'id','label'=>'','type'=>'hidden','required'=>false,'value'=>$editPackage['id']??''],
+                $field('name','Package name','text',['value'=>$editPackage['name']??'']),
+                $field('investment_type','Investment type','select',['options'=>[
+                    'hourly_return'=>'Hourly Return — payout every hour',
+                    'daily_return'=>'Daily Return — payout every day',
+                    'fixed_term_return'=>'Fixed-Term Return — payout at maturity',
+                ],'value'=>$editPackage['investment_type']??'fixed_term_return']),
+                $field('minimum','Minimum USDT','text',['value'=>$editPackage['minimum']??'']),
+                $field('maximum','Maximum USDT','text',['value'=>$editPackage['maximum']??'']),
+                $field('duration_unit','Duration unit','select',['options'=>['hours'=>'Hours','days'=>'Days'],'value'=>$durationUnit]),
+                $field('duration','Investment duration','number',['min'=>'1','value'=>$durationValue,'hint'=>'Use hours for Hourly Return and days for Daily Return. Fixed-Term Return accepts either.']),
+                $field('rate','Return rate (%)','number',['min'=>'0.0001','max'=>'100','step'=>'0.0001','value'=>$editPackage['rate']??'','hint'=>'Rate is per hour, per day, or for the full term according to the selected type.']),
+                $field('active','Enable package','checkbox',['required'=>false,'value'=>isset($editPackage['active'])?(int)$editPackage['active']:0]),
+            ],'Accepted package terms are snapshotted for each investment. Scheduled earnings are paid only from available reserve funds; all investment operations remain subject to the existing testnet and policy controls.')],
             'users'=>[$form('Review account and compliance','user_review',[
                 $id,$field('status','Account status','select',['options'=>['active'=>'Active','suspended'=>'Suspended']]),
                 $field('kyc_status','Identity review','select',['options'=>['pending'=>'Pending','verified'=>'Verified','rejected'=>'Rejected']]),

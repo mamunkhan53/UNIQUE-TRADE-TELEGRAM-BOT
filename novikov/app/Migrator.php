@@ -43,6 +43,12 @@ final class Migrator
                         if ($q->fetchColumn()) continue;
                         $sql = preg_replace('/CREATE TRIGGER IF NOT EXISTS/i', 'CREATE TRIGGER', $sql, 1);
                     }
+                    if (preg_match('/^\s*CREATE INDEX IF NOT EXISTS (\w+) ON (\w+)/i', $sql, $match)) {
+                        $q = $db->prepare('SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?');
+                        $q->execute([$match[2],$match[1]]);
+                        if ($q->fetchColumn()) continue;
+                        $sql = preg_replace('/CREATE INDEX IF NOT EXISTS/i', 'CREATE INDEX', $sql, 1);
+                    }
                     $db->exec($sql);
                 }
                 $db->prepare('INSERT INTO schema_migrations (name,checksum) VALUES (?,?)')->execute([$name,$checksum]);

@@ -67,7 +67,9 @@ try {
         $number=is_scalar($_GET['p']??1)?filter_var($_GET['p']??1,FILTER_VALIDATE_INT):false;
         $number=max(1,min(10000,$number?:1));
         try {
-            $data=(new \Novikov\Admin\Operations($db,$admin))->data($operation,$search,$number);
+            $editValue=is_scalar($_GET['edit']??null)?filter_var($_GET['edit']??null,FILTER_VALIDATE_INT):false;
+            $editId=$editValue!==false && $editValue>0?$editValue:null;
+            $data=(new \Novikov\Admin\Operations($db,$admin))->data($operation,$search,$number,$editId);
         } catch (DomainException $e) { $stop(403,$e->getMessage()); }
         if (($_GET['export']??'') === 'csv' && in_array($operation,['reports','transactions'],true)) {
             header('Content-Type: text/csv; charset=utf-8');

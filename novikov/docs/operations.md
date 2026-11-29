@@ -74,7 +74,10 @@ Broadcasts require a target and message preview confirmation.
    and acknowledged risk terms. This application stores the review record; it does not
    perform KYC/AML, sanctions, business authorization or jurisdictional screening for you.
 6. Configure package terms, a tested custody reserve, and a separately authorized operator.
-   Keep reviewed package terms in the snapshot; updating a package increments its version.
+   Hourly Return pays its configured percentage each hour; Daily Return pays each day;
+   Fixed-Term Return pays once at maturity. Periodic returns and fixed-term earnings debit
+   the funded reserve, and a shortfall leaves the payout due for retry. Accepted package
+   terms are snapshotted; updating a package increments its version.
 7. Use an explicitly reviewed, minimal testnet signing service. Do not enable live contracts.
 8. Run cron tasks in a staging/test environment and check `/health` and reconciliation.
 
