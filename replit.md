@@ -23,10 +23,11 @@ PHP administration application for the UNIQUE TRADE testnet operations platform.
 - Do not execute repository migration or seed scripts during imported-project setup.
 - `novikov/database/schema.sql` is a new standalone DDL definition generated from the
   current PHP application source. It contains no seed data and does not use legacy migrations.
-- The configured fresh database was checked read-only and confirmed empty. The new schema
-  file has not been applied; no database writes, migrations, or seed commands were run.
-- Apply the schema only to that verified empty database after reviewing it. Never run
-  `novikov/bin/migrate.php` or SQL under `novikov/database/migrations/` for this setup.
+- The configured fresh database was verified empty before the user-approved application
+  of the standalone schema. It now has 29 tables and 8 triggers, with zero data rows.
+- No database migrations, seeds, or imported records were run. For other environments,
+  apply only `novikov/database/schema.sql` to a verified empty database.
+- Never run `novikov/bin/migrate.php` or SQL under `novikov/database/migrations/` for this setup.
 - Required runtime secrets include `MYSQL_DSN`, `MYSQL_USER`, `MYSQL_PASSWORD`, and a
   `SESSION_SECRET` of at least 32 characters. Keep secret values out of source and logs.
 

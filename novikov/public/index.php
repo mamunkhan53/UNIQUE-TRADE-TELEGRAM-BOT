@@ -42,6 +42,7 @@ try {
     $db = Database::connect();
     $auth = new AdminAuth($db, getenv('SESSION_SECRET') ?: '');
     $admin = $auth->current();
+    if ($route === '/' && !$admin) $route = '/login';
     if ($method === 'POST' && !AdminSession::csrfValid($_POST['csrf'] ?? null)) {
         $auth->audit($admin ? (int)$admin['id'] : null, 'csrf_rejected', 'Invalid CSRF token');
         $stop(403, 'Invalid or expired form. Reload the page and try again.');
