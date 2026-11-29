@@ -10,34 +10,34 @@ application code.
 
 ## Requirements and installation
 
-PHP 8.2+ with PDO MySQL, BCMath, and Argon2 support. MySQL 8.0+ or MariaDB 11.8.9+ is required.
+PHP 8.2+ with PDO MySQL, BCMath, cURL, GMP, mbstring, OpenSSL, sodium, and Argon2id support.
+Use MySQL 8.0.16+ (for enforced CHECK constraints) or MariaDB 11.8.9+.
 MariaDB is explicitly approved by the project owner. Do not substitute PostgreSQL or SQLite. Configure the values documented in
 `.env.example` using environment variables; this application does not load dotenv files.
 Use a TLS-enabled MySQL connection and a trusted CA for remote hosting.
 
-1. Supply `MYSQL_DSN`, `MYSQL_USER`, `MYSQL_PASSWORD`, and where required `MYSQL_SSL_CA`.
-2. Run `php novikov/bin/migrate.php` using an installation account with DDL privileges.
+1. Provision a separate, empty MySQL/MariaDB database and supply `MYSQL_DSN`,
+   `MYSQL_USER`, `MYSQL_PASSWORD`, and where required `MYSQL_SSL_CA`.
+2. Review `database/schema.sql`, then apply only that standalone DDL file to the
+   empty database with a dedicated schema owner. It contains no inserts or records.
+   Do **not** run `php novikov/bin/migrate.php` or files under `database/migrations/`
+   for this fresh setup.
 3. Supply `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD` through a secure secret store.
 4. Run `php novikov/bin/create-admin.php`, then remove the initial password secret.
-5. Run the pure-PHP, Telegram and isolated operations checks listed below.
-6. Use `tests/database.php` only on a disposable database with CREATE/DROP DATABASE,
-   trigger, DDL, and DML rights. It fails safely instead of writing test fixtures to
-   the configured application database.
+5. Run the pure-PHP and Telegram validation checks listed below. Do not run the
+   legacy database integration suite against this schema.
 
-The same suite can be run against MySQL 8.0+ and MariaDB 11.8.9+ by configuring the
-connection environment for each test server. A pass on one engine is not a claim
-that the other engine has been exercised.
-
-Verified on MySQL 8.0.42: 74 database checks and 16 arithmetic checks.
-The configured remote account denied CREATE DATABASE (1044), so its MariaDB
-integration run remains unverified; do not grant extra production permissions
-just to run tests. Use a dedicated test server/account instead.
+The standalone schema has been validated against a temporary MySQL 8.0.42 instance.
+MariaDB 11.8.9 compatibility has not yet been exercised; a MySQL pass is not a
+claim that MariaDB has also been tested. Do not grant extra permissions to a
+production account to run disposable-database tests.
 
 There is no default password or public registration. Supply a random `SESSION_SECRET`
 of at least 32 characters. Open the UNIQUE TRADE Admin preview to sign in after
 provisioning an administrator with the CLI above. Existing accounts are never overwritten.
-MySQL migrations auto-commit DDL; the runner uses an advisory lock and records checksums
-only after each migration succeeds. Back up the database before future migrations.
+MySQL and MariaDB DDL auto-commit. Apply the standalone schema only to a verified,
+empty database. The legacy migration runner remains in the repository but is not part
+of this fresh-schema setup.
 
 ## Administrator console
 
@@ -78,12 +78,10 @@ without DSNs or credentials. Use a least-privilege runtime database account; mig
 and installation should use a separate operator account. MFA, tamper-resistant audit
 retention, shared sessions and third-party identity verification remain production gates.
 
-Run `php novikov/tests/admin-auth.php` against a disposable MySQL/MariaDB server
-with CREATE/DROP DATABASE permissions. It creates and removes its own random test
-schema; it never writes fixtures to the application schema. It covers sessions,
-all role permissions, CSRF, rate limits and audit records. The suite was verified on
-MySQL 8.0.42; the migration and login rendering were verified with configured MariaDB
-11.8.9, but the full isolated suite still needs a dedicated MariaDB test server.
+The existing persistent-schema database and administrator-authentication tests use
+the repository's legacy migration files. They are not part of fresh setup and must
+not be run for this schema-generation task. Update those tests to build disposable
+fixtures from `database/schema.sql` before using them for integration verification.
 
 ## Accounting rules
 
@@ -109,19 +107,14 @@ and approved custody, identity, sanctions, jurisdiction controls and a funded te
 The application deliberately exposes no UI for enabling real-money operations, and its
 policy layer always rejects mainnet.
 
-Run the local safe suites with:
+Run the database-independent suites with:
 
 ```sh
 php novikov/tests/run.php
 php novikov/tests/telegram.php
-php novikov/tests/telegram-database.php
-php novikov/tests/operations.php
 ```
 
-The persistent-schema database/auth suites require a separately provisioned disposable
-test server with schema-creation privileges. The configured MariaDB app account lacks
-those privileges; do not expand production permissions to accommodate tests.
-Passing connection-local fixtures do not replace independent-server concurrency tests.
+These checks do not connect to MySQL and do not run database migrations or seed scripts.
 
 The pre-existing Node starter packages are unrelated template scaffolding, not this
 application's backend. No PHP routes currently depend on them.

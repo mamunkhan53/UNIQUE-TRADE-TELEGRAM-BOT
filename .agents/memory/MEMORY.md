@@ -2,5 +2,6 @@
 - [Database test isolation](database-test-isolation.md) — remote credentials cannot create disposable schemas; use a separate test server, not production grants.
 - [Administrator preview cookies](admin-preview-cookies.md) — the preview proxy can rewrite SameSite; retain explicit CSRF checks.
 - [Ledger runtime locks](ledger-runtime-locks.md) — verify locking reads under restricted credentials; SELECT/INSERT alone failed on MySQL.
+- [MySQL DDL check constraints](mysql-ddl-checks.md) — MySQL rejects checks on auto-increment IDs and columns used by SET NULL foreign keys.
 - [Financial-event boundary](financial-event-boundary.md) — trusted database-only callbacks; external effects need separate idempotent delivery.
 - [Administrator recovery boundary](admin-recovery-boundary.md) — complete recovery requires independent operator identity verification, not just an email address.

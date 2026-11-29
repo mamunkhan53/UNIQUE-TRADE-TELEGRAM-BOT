@@ -12,8 +12,8 @@ PHP administration application for the UNIQUE TRADE testnet operations platform.
 
 ## Runtime requirements
 
-- PHP 8.2 or newer with PDO MySQL, BCMath, OpenSSL, and Argon2 support.
-- MySQL 8.0+ or MariaDB 11.8.9+ for the application database.
+- PHP 8.2 or newer with PDO MySQL, BCMath, cURL, GMP, mbstring, OpenSSL, sodium, and Argon2id.
+- MySQL 8.0.16+ or MariaDB 11.8.9+ for the application database.
 - Node.js 20+ and pnpm for workspace tooling and the unrelated API/mockup starter packages.
 - Runtime configuration is provided through Replit Secrets, not `.env` files.
 
@@ -21,10 +21,12 @@ PHP administration application for the UNIQUE TRADE testnet operations platform.
 
 - Do not connect to, overwrite, or modify an existing or previous-project database.
 - Do not execute repository migration or seed scripts during imported-project setup.
-- No database connection, migration, or seed command was run as part of setup.
-- The application requires a separately provisioned fresh MySQL/MariaDB database and a
-  separately approved schema before its admin pages can operate. The currently configured
-  database secrets have not been used or verified as a fresh database.
+- `novikov/database/schema.sql` is a new standalone DDL definition generated from the
+  current PHP application source. It contains no seed data and does not use legacy migrations.
+- The configured fresh database was checked read-only and confirmed empty. The new schema
+  file has not been applied; no database writes, migrations, or seed commands were run.
+- Apply the schema only to that verified empty database after reviewing it. Never run
+  `novikov/bin/migrate.php` or SQL under `novikov/database/migrations/` for this setup.
 - Required runtime secrets include `MYSQL_DSN`, `MYSQL_USER`, `MYSQL_PASSWORD`, and a
   `SESSION_SECRET` of at least 32 characters. Keep secret values out of source and logs.
 
