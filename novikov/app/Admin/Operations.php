@@ -6,10 +6,11 @@ use DomainException;
 
 final class Operations
 {
-    public const ROUTES=['users','packages','investments','deposits','withdrawals','transactions','referrals','reports','settings','staff','health'];
+    public const ROUTES=['users','packages','investments','deposits','withdrawals','transactions','referrals','reports','settings','integrations','staff','health'];
     public function __construct(private PDO $db,private array $admin) {}
     public function data(string $route,string $search,int $page,?int $editId=null):array
     {
+        if($route==='integrations')return (new Integrations($this->db,$this->admin))->data();
         if(in_array($route,['staff','settings'],true) && $this->admin['role']!=='super_admin')throw new DomainException('Only Super Admin may access this section.');
         $definitions=[
             'users'=>["u.id,u.telegram_id,u.username,u.status,c.kyc_status,c.risk_status,c.country_code,(SELECT wa.id FROM withdrawal_addresses wa WHERE wa.user_id=u.id ORDER BY wa.id DESC LIMIT 1) AS wallet_id,(SELECT wa.address FROM withdrawal_addresses wa WHERE wa.user_id=u.id ORDER BY wa.id DESC LIMIT 1) AS withdrawal_wallet,(SELECT wa.verified FROM withdrawal_addresses wa WHERE wa.user_id=u.id ORDER BY wa.id DESC LIMIT 1) AS wallet_verified,(SELECT COALESCE(SUM(CASE WHEN e.side='credit' THEN e.amount ELSE -e.amount END),0) FROM ledger_accounts a LEFT JOIN ledger_entries e ON e.account_id=a.id WHERE a.code=CONCAT('user:',u.id,':available')) AS balance,u.created_at",'users u LEFT JOIN user_compliance c ON c.user_id=u.id','u.id','u.username','u.telegram_id'],
@@ -24,6 +25,14 @@ final class Operations
             'staff'=>['id,email,role,active,created_at','admin_users','id','email','id'],
             'health'=>['name,last_started_at,last_succeeded_at,status,summary','job_runs','name','name','name'],
         ];
+        $asset=$this->asset();
+        $prefix=$this->db->quote(($asset?->prefix()??'unconfigured:').'user:');
+        $definitions['users'][0]=str_replace("CONCAT('user:',u.id,':available')","CONCAT($prefix,u.id,':available')",$definitions['users'][0]);
+        if((new \Novikov\Integrations\Config($this->db))->migrated()) {
+            $definitions['deposits'][0].=",chain_id,token_contract,CASE chain_id WHEN 56 THEN 'Mainnet — real BEP-20 USDT' ELSE 'Testnet — valueless test token' END AS network";
+            $definitions['transactions'][0].=",a.chain_id,COALESCE(a.token_contract,'Historical testnet asset') AS token_contract";
+            $definitions['reports'][0].=",a.chain_id,COALESCE(a.token_contract,'Historical testnet asset') AS token_contract";
+        }
         [$columns,$from,$order,$matchA,$matchB]=$definitions[$route];
         $sql="SELECT $columns FROM $from";
         $params=[];
@@ -41,28 +50,47 @@ final class Operations
         $columnLabels=[];
         for($i=0;$i<$q->columnCount();$i++) { $key=$q->getColumnMeta($i)['name']; $columnLabels[$key]=ucwords(str_replace('_',' ',$key)); }
         $metrics=$this->metrics();
-        return ['title'=>ucfirst($route),'description'=>$route==='reports'?'Ledger balances, not projected trading income. Each entry is an accounting movement; totals are not trading profit.':'Live database records. Financial operations remain testnet-only and subject to policy checks.',
+        return ['title'=>ucfirst($route),'description'=>'Selected balance asset: '.($asset?->label()??'unconfigured').'. Historical testnet records remain separate and are not spendable mainnet USDT. Investments, withdrawals and referrals shown here are historical testnet operations.',
             'columns'=>$columnLabels,'rows'=>array_slice($rows,0,25),'metrics'=>$metrics,'forms'=>$this->forms($route,$editPackage),'search'=>$search,'page'=>$page,'has_next'=>count($rows)>25,'edit_package'=>$editPackage];
     }
     private function metrics():array
     {
+        $asset=$this->asset();$scope=$this->scope('');$unit=$asset?->chainId===56?' BEP-20 USDT':' test tokens';
         return [
             'Registered users'=>(string)$this->db->query('SELECT COUNT(*) FROM users')->fetchColumn(),
-            'Active investments'=>(string)$this->db->query("SELECT COUNT(*) FROM investments WHERE status='active'")->fetchColumn(),
-            'Pending withdrawals'=>(string)$this->db->query("SELECT COUNT(*) FROM withdrawals WHERE status='pending'")->fetchColumn(),
-            'Verified deposit volume (testnet)'=>(string)$this->db->query("SELECT COALESCE(SUM(amount),0) FROM deposits WHERE status='credited'")->fetchColumn().' USDT',
+            'Active investments (historical testnet)'=>(string)$this->db->query("SELECT COUNT(*) FROM investments WHERE status='active'")->fetchColumn(),
+            'Pending withdrawals (historical testnet)'=>(string)$this->db->query("SELECT COUNT(*) FROM withdrawals WHERE status='pending'")->fetchColumn(),
+            'Verified deposits — '.($asset?->label()??'unconfigured')=>(string)$this->db->query("SELECT COALESCE(SUM(amount),0) FROM deposits WHERE status='credited' AND $scope")->fetchColumn().$unit,
         ];
     }
     public function overview():array
     {
         $metrics=$this->metrics();
-        $metrics['Credited referral commissions']=(string)$this->db->query('SELECT COALESCE(SUM(amount),0) FROM referral_commissions')->fetchColumn().' USDT';
-        $metrics['Completed payouts']=(string)$this->db->query("SELECT COALESCE(SUM(net_amount),0) FROM withdrawals WHERE status='completed'")->fetchColumn().' USDT';
-        $metrics['User liabilities']=(string)$this->db->query("SELECT COALESCE(SUM(CASE WHEN e.side='credit' THEN e.amount ELSE -e.amount END),0) FROM ledger_accounts a JOIN ledger_entries e ON e.account_id=a.id WHERE a.user_id IS NOT NULL")->fetchColumn().' USDT';
-        $metrics['Realized fee revenue']=(string)$this->db->query("SELECT COALESCE(SUM(CASE WHEN e.side='credit' THEN e.amount ELSE -e.amount END),0) FROM ledger_accounts a JOIN ledger_entries e ON e.account_id=a.id WHERE a.code='platform:fees'")->fetchColumn().' USDT';
+        $asset=$this->asset();$scope=$this->scope('a.');$unit=$asset?->chainId===56?' BEP-20 USDT':' test tokens';
+        $metrics['Credited referral commissions (testnet)']=(string)$this->db->query('SELECT COALESCE(SUM(amount),0) FROM referral_commissions')->fetchColumn().' test tokens';
+        $metrics['Completed payouts (testnet)']=(string)$this->db->query("SELECT COALESCE(SUM(net_amount),0) FROM withdrawals WHERE status='completed'")->fetchColumn().' test tokens';
+        $metrics['User liabilities — selected asset']=(string)$this->db->query("SELECT COALESCE(SUM(CASE WHEN e.side='credit' THEN e.amount ELSE -e.amount END),0) FROM ledger_accounts a JOIN ledger_entries e ON e.account_id=a.id WHERE a.user_id IS NOT NULL AND $scope")->fetchColumn().$unit;
+        $fees=$this->db->quote(($asset?->prefix()??'unconfigured:').'platform:fees');
+        $metrics['Realized fee revenue — selected asset']=(string)$this->db->query("SELECT COALESCE(SUM(CASE WHEN e.side='credit' THEN e.amount ELSE -e.amount END),0) FROM ledger_accounts a JOIN ledger_entries e ON e.account_id=a.id WHERE a.code=$fees AND $scope")->fetchColumn().$unit;
         $integrations=['Database'=>'Connected'];
-        foreach(['Telegram bot'=>'TELEGRAM_BOT_TOKEN','Telegram webhook secret'=>'TELEGRAM_WEBHOOK_SECRET','Primary BSC RPC'=>'BSC_RPC_URL','Independent BSC RPC'=>'BSC_RPC_VERIFY_URL','Authorized signer'=>'SIGNING_SERVICE_TOKEN','Custody test token'=>'BSC_TEST_TOKEN_CONTRACT'] as $label=>$variable)$integrations[$label]=getenv($variable)?'Configured; live operation not established by this status':'Missing configuration';
+        $config=new \Novikov\Integrations\Config($this->db);$network=$asset?->chainId===56?'BSC_MAINNET_':'BSC_TEST_';
+        foreach(['Telegram bot'=>'TELEGRAM_BOT_TOKEN','Telegram webhook secret'=>'TELEGRAM_WEBHOOK_SECRET','Primary RPC — selected network'=>$network.'RPC_URL','Independent RPC — selected network'=>$network.'RPC_VERIFY_URL','Authorized signer'=>'SIGNING_SERVICE_TOKEN','Token — selected network'=>$asset?->chainId===56?'BSC_MAINNET_TOKEN_CONTRACT':'BSC_TEST_TOKEN_CONTRACT'] as $label=>$variable) {
+            try{$integrations[$label]=$config->get($variable)!==''?'Configured; live operation not established by this status':'Missing configuration';}
+            catch(\Throwable){$integrations[$label]='Unavailable; check the server encryption key and integration readiness';}
+        }
+        $integrations['Selected balance asset']=$asset?->label()??'Unconfigured';
         return ['metrics'=>$metrics,'jobs'=>$this->db->query('SELECT * FROM job_runs ORDER BY name')->fetchAll(),'integrations'=>$integrations];
+    }
+    private function asset(): ?\Novikov\Blockchain\Asset
+    {
+        try{return \Novikov\Blockchain\Asset::active($this->db);}catch(\Throwable){return null;}
+    }
+    private function scope(string $alias): string
+    {
+        $asset=$this->asset();if(!$asset)return '1=0';
+        if(!(new \Novikov\Integrations\Config($this->db))->migrated())return $asset->legacy?'1=1':'1=0';
+        $token=$this->db->quote($asset->contract);$null=$asset->legacy?" OR {$alias}token_contract IS NULL":'';
+        return "{$alias}chain_id={$asset->chainId} AND ({$alias}token_contract=$token$null)";
     }
     private function forms(string $route,?array $editPackage=null):array
     {

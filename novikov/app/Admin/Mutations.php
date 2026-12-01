@@ -23,7 +23,7 @@ final class Mutations
     public static function can(string $role,string $route):bool
     {
         return match($route) {
-            'settings','staff'=>$role==='super_admin',
+            'settings','staff','integrations'=>$role==='super_admin',
             'packages','users'=>in_array($role,['super_admin','administrator'],true),
             'withdrawals','deposits','investments'=>in_array($role,['super_admin','administrator','finance_manager'],true),
             default=>false,
@@ -32,6 +32,7 @@ final class Mutations
     public function run(string $route,array $input):void
     {
         if(!self::can($this->admin['role'],$route))throw new DomainException('You do not have permission to perform this action.');
+        if($route==='integrations'){(new Integrations($this->db,$this->admin))->mutate($input);return;}
         $action=$this->text($input,'action',64);
         $reason=$route==='packages' && $action==='package_save'?'':$this->text($input,'reason',400);
         $actor=(int)$this->admin['id'];
@@ -50,9 +51,11 @@ final class Mutations
         }
         if($route==='deposits' && $action==='deposit_verify') {
             $id=$this->integer($input,'id');
-            $q=$this->db->prepare('SELECT tx_hash,log_index FROM deposits WHERE id=?'); $q->execute([$id]); $row=$q->fetch();
+            $q=$this->db->prepare('SELECT tx_hash,log_index,chain_id,token_contract FROM deposits WHERE id=?'); $q->execute([$id]); $row=$q->fetch();
             if(!$row)throw new DomainException('Deposit not found.');
-            (new \Novikov\Blockchain\Deposits($this->db))->verifyAndCredit($row['tx_hash'],(int)$row['log_index']);
+            $legacy=\Novikov\Blockchain\Asset::legacy($this->db);
+            $asset=new \Novikov\Blockchain\Asset((int)$row['chain_id'],$row['token_contract'],(int)$row['chain_id']===97&&$legacy->contract===$row['token_contract']);
+            (new \Novikov\Blockchain\Deposits($this->db,$asset))->verifyAndCredit($row['tx_hash'],(int)$row['log_index']);
             $this->audit($action,"$id: $reason"); return;
         }
         $this->db->beginTransaction();

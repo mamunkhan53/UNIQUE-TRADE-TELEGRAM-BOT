@@ -6,18 +6,28 @@ use DomainException;
 
 final class Accounts
 {
-    public function __construct(private PDO $db) {}
+    private \Novikov\Blockchain\Asset $asset;
+    public function __construct(private PDO $db, ?\Novikov\Blockchain\Asset $asset=null) {
+        // Legacy investment/withdrawal services never inherit a mutable mainnet selection.
+        $this->asset=$asset??\Novikov\Blockchain\Asset::legacy($db);
+    }
     public function user(int $id, string $type='available'): int
     {
         if (!in_array($type,['available','invested','reserved'],true)) throw new DomainException('Invalid account type.');
-        $code="user:$id:$type";
-        $this->db->prepare("INSERT IGNORE INTO ledger_accounts(code,user_id,normal_side) VALUES (?,?,'credit')")->execute([$code,$id]);
-        return $this->find($code);
+        $code=$this->asset->accountCode("user:$id:$type");
+        if((new \Novikov\Integrations\Config($this->db))->migrated()) {
+            $this->db->prepare("INSERT IGNORE INTO ledger_accounts(code,user_id,normal_side,chain_id,token_contract) VALUES (?,?,'credit',?,?)")
+                ->execute([$code,$id,$this->asset->chainId,$this->asset->legacy?null:$this->asset->contract]);
+        } else {
+            if(!$this->asset->legacy)throw new DomainException('Apply the network isolation upgrade before using new asset accounts.');
+            $this->db->prepare("INSERT IGNORE INTO ledger_accounts(code,user_id,normal_side) VALUES (?,?,'credit')")->execute([$code,$id]);
+        }
+        return $this->find("user:$id:$type");
     }
     public function find(string $code): int
     {
         $q=$this->db->prepare('SELECT id FROM ledger_accounts WHERE code=?');
-        $q->execute([$code]); $id=$q->fetchColumn();
+        $q->execute([$this->asset->accountCode($code)]); $id=$q->fetchColumn();
         if (!$id) throw new DomainException('Ledger account configuration missing.');
         return (int)$id;
     }
@@ -30,8 +40,11 @@ final class Accounts
     {
         return ['account'=>$id,'side'=>$side,'amount'=>$amount];
     }
-    public static function notify(PDO $db,string $key,int $user,string $text): void
+    public static function notify(PDO $db,string $key,int $user,string $text,?\Novikov\Blockchain\Asset $asset=null): void
     {
-        $db->prepare('INSERT INTO financial_notifications(event_key,user_id,text) VALUES (?,?,?)')->execute([$key,$user,$text]);
+        if($asset!==null) {
+            $db->prepare('INSERT INTO financial_notifications(event_key,user_id,text,chain_id,token_contract) VALUES (?,?,?,?,?)')
+                ->execute([$key,$user,$text,$asset->chainId,$asset->contract]);
+        } else $db->prepare('INSERT INTO financial_notifications(event_key,user_id,text) VALUES (?,?,?)')->execute([$key,$user,$text]);
     }
 }

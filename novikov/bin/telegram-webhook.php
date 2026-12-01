@@ -3,14 +3,15 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 try {
-    $client = new Novikov\Telegram\Client(getenv('TELEGRAM_BOT_TOKEN') ?: '');
+    $config=new Novikov\Integrations\Config(Novikov\Database::connect());
+    $client = new Novikov\Telegram\Client($config->get('TELEGRAM_BOT_TOKEN'));
     if (($argv[1] ?? '') === 'register') {
-        $url = getenv('TELEGRAM_WEBHOOK_URL') ?: '';
+        $url = $config->get('TELEGRAM_WEBHOOK_URL');
         if (!filter_var($url,FILTER_VALIDATE_URL) || parse_url($url,PHP_URL_SCHEME) !== 'https'
             || parse_url($url,PHP_URL_USER) || parse_url($url,PHP_URL_PASS)) {
             throw new RuntimeException('Configure an HTTPS webhook URL.');
         }
-        $secret = getenv('TELEGRAM_WEBHOOK_SECRET') ?: '';
+        $secret = $config->get('TELEGRAM_WEBHOOK_SECRET');
         Novikov\Telegram\Update::authenticate($secret,$secret);
         $result = $client->call('setWebhook',[
             'url'=>$url,'secret_token'=>$secret,'allowed_updates'=>['message','callback_query'],

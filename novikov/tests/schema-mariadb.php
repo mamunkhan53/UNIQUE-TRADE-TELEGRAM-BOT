@@ -76,7 +76,7 @@ try {
     }
     schemaCheck(trim($statement) === '', 'standalone schema loaded completely');
     $tables = $control->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
-    schemaCheck(count($tables) === 29, 'all 29 standalone tables created');
+    schemaCheck(count($tables) === 31, 'all 31 standalone tables created');
     schemaCheck(count($control->query('SHOW TRIGGERS')->fetchAll()) === 8, 'all eight triggers created');
     foreach ($tables as $table) {
         schemaCheck((int)$control->query("SELECT COUNT(*) FROM `$table`")->fetchColumn() === 0,

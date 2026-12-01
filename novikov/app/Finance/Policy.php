@@ -15,6 +15,12 @@ final class Policy
     }
     public function enabled(string $operation): void
     {
+        if($operation==='deposits' && (new \Novikov\Integrations\Config($this->db))->migrated()) {
+            \Novikov\Blockchain\Asset::active($this->db)->enabled($this->db);
+            return;
+        }
+        $active=\Novikov\Blockchain\Asset::active($this->db);
+        if($active->chainId!==97 || !$active->legacy)throw new DomainException('Withdrawals and investments on the selected asset remain disabled pending their separate secured implementation.');
         if ((int)$this->value('chain_id',97)!==97
             || $this->value('real_money_'.$operation,false)!==false
             || $this->value('testnet_'.$operation.'_enabled',false)!==true) {

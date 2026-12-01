@@ -43,6 +43,18 @@ try {
         require dirname(__DIR__) . '/webhooks/telegram.php';
         exit;
     }
+    if($route==='/jobs/deposits') {
+        header('Content-Type: application/json; charset=utf-8');
+        if($method!=='POST'){header('Allow: POST');http_response_code(405);echo '{"error":"method_not_allowed"}';exit;}
+        $header=$_SERVER['HTTP_AUTHORIZATION']??'';
+        if(!is_string($header)||!str_starts_with($header,'Bearer ')||strlen($header)>300){http_response_code(403);echo '{"error":"forbidden"}';exit;}
+        try {
+            $jobDb=Database::connect();
+            if(!\Novikov\Blockchain\DepositEndpoint::authenticated($jobDb,$header)){http_response_code(403);echo '{"error":"forbidden"}';exit;}
+            echo json_encode(\Novikov\Blockchain\DepositEndpoint::run($jobDb,$header),JSON_THROW_ON_ERROR);
+        }catch(Throwable){http_response_code(503);header('Retry-After: 30');echo '{"error":"monitor_unavailable","action":"Check the selected asset readiness and saved network job state; cursor is retained for retry."}';}
+        exit;
+    }
     $operation = ltrim($route,'/');
     $isOperation = in_array($operation,\Novikov\Admin\Operations::ROUTES,true);
     if (!$isOperation && !in_array($route, ['/', '/login', '/logout', '/audit', '/mfa', '/recovery', '/recovery-codes'], true)) $stop(404, 'Not found.');
@@ -55,6 +67,10 @@ try {
     $db = Database::connect();
     $auth = new AdminAuth($db, getenv('SESSION_SECRET') ?: '');
     $admin = $auth->current();
+    if($admin) {
+        try{$displayAsset=\Novikov\Blockchain\Asset::active($db);$admin['network_label']=$displayAsset->label();$admin['chain_id']=$displayAsset->chainId;}
+        catch(Throwable){$admin['network_label']='BSC configuration required';$admin['chain_id']='—';}
+    }
     if ($route === '/' && !$admin) $route = '/login';
     if ($method === 'POST' && !AdminSession::csrfValid($_POST['csrf'] ?? null)) {
         $auth->audit($admin ? (int)$admin['id'] : null, 'csrf_rejected', 'Invalid CSRF token');
@@ -102,7 +118,7 @@ try {
             fclose($out);exit;
         }
         $csrf=$_SESSION['csrf'];$page=$operation;
-        require dirname(__DIR__).'/views/operations.php';exit;
+        require dirname(__DIR__).'/views/'.($operation==='integrations'?'integrations.php':'operations.php');exit;
     }
     if ($route === '/mfa' || $route === '/recovery') {
         if ($admin) $redirect('/');

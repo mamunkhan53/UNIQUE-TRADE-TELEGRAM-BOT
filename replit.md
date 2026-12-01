@@ -1,6 +1,6 @@
 # UNIQUE TRADE
 
-PHP administration application for the UNIQUE TRADE testnet operations platform.
+PHP administration application for UNIQUE TRADE with isolated BSC testnet and mainnet deposit profiles.
 
 ## Run and verify
 
@@ -24,7 +24,8 @@ PHP administration application for the UNIQUE TRADE testnet operations platform.
 - `novikov/database/schema.sql` is a new standalone DDL definition generated from the
   current PHP application source. It contains no seed data and does not use legacy migrations.
 - The configured fresh database was verified empty before the user-approved application
-  of the standalone schema. It now has 29 tables and 8 triggers, with zero data rows.
+   of the original 29-table, 8-trigger standalone schema. That database later gained
+   operator-approved application records; do not assume it is still empty.
 - Initial database provisioning used only the approved standalone schema, with no seeds
   or imported records. A later automatic post-merge migration attempt failed; its
   database effects have not been verified. Do not rerun it.
@@ -32,6 +33,10 @@ PHP administration application for the UNIQUE TRADE testnet operations platform.
   or the standalone schema automatically. For other environments, apply only
   `novikov/database/schema.sql` to a verified empty database with explicit approval.
 - Never run `novikov/bin/migrate.php` or SQL under `novikov/database/migrations/` for this setup.
+- The current standalone DDL has 31 tables and 8 triggers. Existing installations
+  use only the explicitly reviewed `novikov/bin/network-upgrade.php --apply` after
+  backup and pausing jobs; never re-import standalone DDL over financial history.
+  Do not apply this upgrade automatically during build, startup or post-merge.
 - Required runtime secrets include `MYSQL_DSN`, `MYSQL_USER`, `MYSQL_PASSWORD`, and a
   `SESSION_SECRET` of at least 32 characters. Keep secret values out of source and logs.
 
@@ -45,5 +50,9 @@ PHP administration application for the UNIQUE TRADE testnet operations platform.
 
 ## Operating boundary
 
-This application is testnet-only. Real-money and mainnet operations are blocked in code.
-Do not configure or enable production financial operations as part of project setup.
+Mainnet deposits require their own validated chain-56 asset profile, approved
+custody and authenticated scheduled monitoring. Testnet history/balances must never
+be converted or relabeled as mainnet USDT. Mainnet withdrawals and investments
+remain disabled pending their separately secured implementation.
+Never broadcast a real transfer or claim real-money acceptance from test fixtures.
+See `novikov/docs/mainnet-deposits.md` for the guarded upgrade and activation procedure.

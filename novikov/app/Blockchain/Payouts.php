@@ -11,17 +11,19 @@ final class Payouts
     /** Signer must implement the documented durable-idempotency contract. */
     private function submit(array $withdrawal):string
     {
-        $url=getenv('SIGNING_SERVICE_URL')?:''; $token=getenv('SIGNING_SERVICE_TOKEN')?:'';
+        $config=new \Novikov\Integrations\Config($this->db);
+        $url=$config->get('SIGNING_SERVICE_URL'); $token=$config->get('SIGNING_SERVICE_TOKEN');
         if(!filter_var($url,FILTER_VALIDATE_URL) || parse_url($url,PHP_URL_SCHEME)!=='https' || !$token
-            || getenv('SIGNING_SERVICE_PROTOCOL')!=='novikov-v1')throw new RuntimeException('Authorized idempotent signing service configuration required.');
+            || $config->get('SIGNING_SERVICE_PROTOCOL')!=='novikov-v1')throw new RuntimeException('Authorized idempotent signing service configuration required.');
         $payload=['request_id'=>$withdrawal['id'],'chain_id'=>97,
-            'contract'=>Rpc::address(getenv('BSC_TEST_TOKEN_CONTRACT')?:''),
+            'contract'=>Asset::legacy($this->db)->contract,
             'from'=>Rpc::address(getenv('BSC_PAYOUT_ADDRESS')?:''),
             'to'=>$withdrawal['address'],'amount_units'=>bcmul($withdrawal['net_amount'],'1000000000000000000',0)];
         $curl=curl_init(rtrim($url,'/').'/withdrawals/'.$withdrawal['id']);
         curl_setopt_array($curl,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>json_encode($payload,JSON_THROW_ON_ERROR),
             CURLOPT_HTTPHEADER=>['Content-Type: application/json','Authorization: Bearer '.$token,'Idempotency-Key: '.$withdrawal['id']],
-            CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>20,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS]);
+            CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>20]
+            +\Novikov\Integrations\PublicHttps::options($url));
         $body=curl_exec($curl);$status=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);curl_close($curl);
         if($body===false || $status!==200)throw new RuntimeException('Signing submission outcome unresolved. Reservation retained.');
         $response=json_decode($body,true,16,JSON_THROW_ON_ERROR);

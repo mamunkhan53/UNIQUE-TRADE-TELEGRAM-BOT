@@ -77,13 +77,13 @@ nt_workspace_start($page, $admin, $csrf, $base, $canAudit);
             </div>
         <?php endif; ?>
     </section>
-    <p class="audit-note">Read-only view. Real-money operations remain disabled. Audit access is subject to server-side authorization.</p>
+    <p class="audit-note">Read-only view. Withdrawals and mainnet investments remain disabled. Audit access is subject to server-side authorization.</p>
 <?php else: ?>
-    <div class="safety-notice" role="note" aria-label="Real-money operations disabled">
+    <div class="safety-notice" role="note" aria-label="Network isolation and financial policy">
         <?= nt_icon('alert') ?>
         <div>
-            <strong>Testnet only. Real money is disabled.</strong>
-            <p>All deposits, investments and withdrawals run against BSC testnet 97. Do not accept real funds through this platform.</p>
+            <strong><?= nt_e($admin['network_label']??'BSC configuration required') ?></strong>
+            <p>Test balances are never mainnet USDT. Deposit intake requires validated network-specific custody and monitoring. Mainnet withdrawals and investments remain disabled.</p>
         </div>
     </div>
     <?php if ($metrics !== []): ?>
@@ -124,12 +124,12 @@ nt_workspace_start($page, $admin, $csrf, $base, $canAudit);
         </section>
         <section class="panel network-panel" aria-labelledby="network-title">
             <span class="eyebrow">02 / Network boundary</span>
-            <h2 id="network-title">Testnet. Nothing else.</h2>
-            <p>BSC testnet 97 only. Mainnet and real-money settlement are not enabled.</p>
+            <h2 id="network-title">Separate networks. Separate balances.</h2>
+            <p>Network selection does not enable intake. Review Integration Settings before sharing any deposit instructions. Historical test records remain intact.</p>
             <dl class="network-meta">
-                <div><dt>PERMITTED CHAIN</dt><dd class="mono">97</dd></div>
-                <div><dt>NETWORK</dt><dd>BSC testnet</dd></div>
-                <div><dt>MAINNET</dt><dd>Not enabled</dd></div>
+                <div><dt>SELECTED CHAIN</dt><dd class="mono"><?= nt_e((string)($admin['chain_id']??'—')) ?></dd></div>
+                <div><dt>NETWORK</dt><dd><?= nt_e($admin['network_label']??'Unconfigured') ?></dd></div>
+                <div><dt>WITHDRAWALS</dt><dd>Mainnet disabled</dd></div>
             </dl>
         </section>
     </div>

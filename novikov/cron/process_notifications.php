@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 \Novikov\Job::run('financial_notifications',static function(PDO $db):string {
-    $client=new \Novikov\Telegram\Client(getenv('TELEGRAM_BOT_TOKEN')?:'');
+    $client=new \Novikov\Telegram\Client((new \Novikov\Integrations\Config($db))->get('TELEGRAM_BOT_TOKEN'));
     $db->exec("UPDATE financial_notifications SET status='uncertain',updated_at=UTC_TIMESTAMP(6) WHERE status='sending'");
     $rows=$db->query("SELECT n.*,u.telegram_id FROM financial_notifications n JOIN users u ON u.id=n.user_id WHERE n.status='pending' AND n.available_at<=UTC_TIMESTAMP(6) ORDER BY n.id LIMIT 50")->fetchAll();
     $sent=0;

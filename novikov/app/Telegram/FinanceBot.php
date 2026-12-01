@@ -86,11 +86,14 @@ final class FinanceBot
             $policy->enabled('deposits');
             $address=(new Deposits($this->db))->assign($id);
             if(!$address)return $this->screen('No custodian-controlled deposit address is available. Do not send funds. Contact support.');
-            return $this->screen("Deposit USDT test token\nNetwork: BSC testnet (chain 97)\nAddress: $address\nDo not send mainnet funds. Only independently verified transfers with sufficient confirmations are credited.",[[$this->button('Refresh balance','balance')]]);
+            $asset=\Novikov\Blockchain\Asset::active($this->db);
+            return $this->screen("Deposit instructions\nNetwork: ".$asset->label()."\nChain: ".$asset->chainId."\nToken contract: ".$asset->contract."\nAddress: $address\n"
+                .($asset->chainId===56?"Send only the allowlisted BEP-20 USDT token on BSC mainnet. Native BNB, other tokens and other networks are not credited.":"Valueless test tokens only. Never send real/mainnet funds to testnet instructions.")
+                ."\nOnly independently verified successful transfers with sufficient confirmations are credited.",[[$this->button('Refresh balance','balance')]]);
         }
         if($action==='fin:balance'){
-            $accounts=new Accounts($this->db);
-            return $this->screen('Available balance: '.$accounts->balance($accounts->user($id)).' USDT',[[$this->button('Deposit details','deposit')]]);
+            $asset=\Novikov\Blockchain\Asset::active($this->db);$accounts=new Accounts($this->db,$asset);
+            return $this->screen($asset->label()."\nAvailable balance: ".$accounts->balance($accounts->user($id)).($asset->chainId===56?' BEP-20 USDT':' test tokens'),[[$this->button('Deposit details','deposit')]]);
         }
         if($action==='fin:packages'){
             $rows=$this->db->query('SELECT id,name,minimum,maximum,duration_hours,rate,investment_type FROM investment_packages WHERE active=1 ORDER BY id LIMIT 20')->fetchAll();$buttons=[];
@@ -203,8 +206,15 @@ final class FinanceBot
             return $this->screen($text);
         }
         if($action==='fin:analytics'){
+            $asset=\Novikov\Blockchain\Asset::active($this->db);
+            if(!$asset->legacy) {
+                $q=$this->db->prepare("SELECT COALESCE(SUM(amount),0) FROM deposits WHERE user_id=? AND chain_id=? AND token_contract=? AND status='credited'");
+                $q->execute([$id,$asset->chainId,$asset->contract]);$deposited=$q->fetchColumn();
+                $accounts=new Accounts($this->db,$asset);$available=$accounts->balance($accounts->user($id));
+                return $this->screen($asset->label()."\nVerified deposits: $deposited\nAvailable balance: $available\nInvestment products and withdrawals remain disabled. Historical testnet results are not included.");
+            }
             $q=$this->db->prepare("SELECT COUNT(*) AS total,COALESCE(SUM(status='active'),0) AS active,COALESCE(SUM(principal),0) AS invested,COALESCE(SUM(CASE WHEN status='completed' THEN settlement_amount-principal ELSE 0 END),0) AS realized FROM investments WHERE user_id=?");$q->execute([$id]);$r=$q->fetch();
-            $q=$this->db->prepare("SELECT COALESCE(SUM(amount),0) FROM deposits WHERE user_id=? AND status='credited'");$q->execute([$id]);$deposited=$q->fetchColumn();
+            $q=$this->db->prepare("SELECT COALESCE(SUM(amount),0) FROM deposits WHERE user_id=? AND chain_id=? AND token_contract=? AND status='credited'");$q->execute([$id,$asset->chainId,$asset->contract]);$deposited=$q->fetchColumn();
             $q=$this->db->prepare("SELECT COALESCE(SUM(net_amount),0),COALESCE(SUM(fee),0) FROM withdrawals WHERE user_id=? AND status='completed'");$q->execute([$id]);$withdrawals=$q->fetch(PDO::FETCH_NUM);
             $q=$this->db->prepare('SELECT COALESCE(SUM(amount),0) FROM referral_commissions WHERE beneficiary_id=?');$q->execute([$id]);$referral=$q->fetchColumn();
             $accounts=new Accounts($this->db);
@@ -212,7 +222,7 @@ final class FinanceBot
             foreach(['available','invested','reserved'] as $kind)$liability=bcadd($liability,$accounts->balance($accounts->user($id,$kind)),18);
             $net=bcsub(bcadd((string)$r['realized'],(string)$referral,18),(string)$withdrawals[1],18);
             return $this->screen(
-                "Portfolio analytics\n"
+                $asset->label()."\nPortfolio analytics\n"
                 ."Investment count: ".$r['total']." (active: ".$r['active'].")\n"
                 ."Total deposited principal: $deposited USDT\n"
                 ."Cumulative investment principal: ".$r['invested']." USDT\n"
@@ -224,7 +234,7 @@ final class FinanceBot
                 ."Realized earnings and referral credits less withdrawal fees: $net USDT\n"
                 ."Deposits and principal are not profit. Pending requests and projections are excluded.");
         }
-        if($action==='fin:help')return $this->screen('Review risk terms and available packages. Complete identity and wallet ownership reviews. Use BSC testnet only. Deposits require actual transfer verification; withdrawals require review and network confirmation. Monitor your history and package maturity.');
+        if($action==='fin:help')return $this->screen('Check the exact network and token contract in your deposit instructions before sending. Deposits require independent transfer verification. Test tokens have no real-money value and never become mainnet USDT. Mainnet withdrawals and investments remain disabled.');
         throw new DomainException('Unsupported or expired action. Return to the menu.');
     }
 }

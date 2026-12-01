@@ -100,6 +100,9 @@ final class Ledger
                 $accounts[$id] = $lock->fetch();
                 if (!$accounts[$id]) throw new DomainException('Account not found.');
             }
+            $assetIdentities=[];
+            foreach($accounts as $account)$assetIdentities[]=(string)($account['chain_id']??97).':'.($account['token_contract']??'legacy');
+            if(count(array_unique($assetIdentities))!==1)throw new DomainException('A journal cannot mix networks or token assets.');
             $balance = $this->db->prepare("SELECT COALESCE(SUM(CASE WHEN side = ? THEN amount ELSE -amount END),0) FROM ledger_entries WHERE account_id = ?");
             foreach ($accounts as $id => $account) {
                 $balance->execute([$account['normal_side'], $id]);

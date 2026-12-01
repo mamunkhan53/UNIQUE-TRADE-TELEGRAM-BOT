@@ -49,7 +49,7 @@ final class Menu
         }
         if ($action === 'portfolio') {
             return $this->screen($this->copy['portfolio'] . "\n\n" . $this->balanceText((int)$user['id'])
-                . "\n\nBSC testnet only. Operations require explicit enablement and account review.", [
+                . "\n\nBalances are isolated by network. Mainnet investments and withdrawals remain disabled.", [
                     [['text'=>'Activate package','callback_data'=>'fin:packages'],['text'=>'My packages','callback_data'=>'fin:mine:0']],
                     [['text'=>'Portfolio analytics','callback_data'=>'fin:analytics'],['text'=>'Calculation examples','callback_data'=>'fin:examples']],
                     [['text'=>'How to start','callback_data'=>'fin:help']],
@@ -73,23 +73,24 @@ final class Menu
             $q = $this->db->prepare('SELECT COUNT(*) FROM users child JOIN users parent ON child.referrer_id = parent.id WHERE parent.referrer_id = ?');
             $q->execute([$user['id']]);
             $text = $this->copy['referrals'] . "\n\nL1: $l1\nL2: " . $q->fetchColumn();
-            $username = getenv('TELEGRAM_BOT_USERNAME') ?: '';
+            $username = (new \Novikov\Integrations\Config($this->db))->get('TELEGRAM_BOT_USERNAME');
             if (preg_match('/^[A-Za-z0-9_]{5,32}$/D', $username)) {
                 $text .= "\n\nhttps://t.me/$username?start=ref_" . $user['referral_code'];
             } else $text .= "\n\n" . $this->copy['link_unconfigured'];
             return $this->screen($text . "\n\n" . $this->copy['commissions_disabled'], $back);
         }
         if (preg_match('/^history:([0-9]{1,5})$/D', $action, $match)) {
+            $asset=\Novikov\Blockchain\Asset::active($this->db);
             $page = (int)$match[1];
             $q = $this->db->prepare("SELECT j.reference,j.created_at,e.amount,e.side FROM ledger_entries e
                 JOIN ledger_journals j ON j.id=e.journal_id JOIN ledger_accounts a ON a.id=e.account_id
                 WHERE a.user_id=? AND a.code=? ORDER BY e.id DESC LIMIT 6 OFFSET ?");
             $q->bindValue(1,(int)$user['id'],PDO::PARAM_INT);
-            $q->bindValue(2,'user:' . $user['id'] . ':available');
+            $q->bindValue(2,$asset->accountCode('user:' . $user['id'] . ':available'));
             $q->bindValue(3,$page*5,PDO::PARAM_INT);
             $q->execute();
             $rows = $q->fetchAll();
-            $text = $this->copy['history'] . "\n\n";
+            $text = $this->copy['history'] . "\n".$asset->label()."\n\n";
             foreach (array_slice($rows,0,5) as $row) {
                 $text .= $row['reference'] . "\n" . $row['side'] . ': ' . $row['amount']
                     . ' USDT · ' . $row['created_at'] . " UTC\n\n";
@@ -105,11 +106,12 @@ final class Menu
 
     private function balanceText(int $userId): string
     {
+        $asset=\Novikov\Blockchain\Asset::active($this->db);
         $q = $this->db->prepare("SELECT COALESCE(SUM(CASE WHEN e.side=a.normal_side THEN e.amount ELSE -e.amount END),0)
             FROM ledger_accounts a LEFT JOIN ledger_entries e ON e.account_id=a.id
             WHERE a.user_id=? AND a.code=?");
-        $q->execute([$userId,'user:' . $userId . ':available']);
-        return $this->copy['balance'] . ': ' . bcadd((string)$q->fetchColumn(),'0',18) . ' USDT';
+        $q->execute([$userId,$asset->accountCode('user:' . $userId . ':available')]);
+        return $asset->label()."\n".$this->copy['balance'] . ': ' . bcadd((string)$q->fetchColumn(),'0',18) . ($asset->chainId===56?' BEP-20 USDT':' test tokens');
     }
 
     private function button(string $label, string $callback): array

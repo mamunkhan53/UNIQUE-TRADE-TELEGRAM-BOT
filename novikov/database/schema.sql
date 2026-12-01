@@ -84,6 +84,8 @@ CREATE TABLE ledger_accounts (
     user_id BIGINT UNSIGNED NULL,
     normal_side ENUM('debit','credit') NOT NULL,
     prevent_negative TINYINT(1) NOT NULL DEFAULT 1,
+    chain_id SMALLINT UNSIGNED NOT NULL DEFAULT 97,
+    token_contract CHAR(42) CHARACTER SET ascii COLLATE ascii_bin NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     PRIMARY KEY (id),
     UNIQUE KEY uq_ledger_accounts_code (code),
@@ -181,11 +183,14 @@ CREATE TABLE deposit_addresses (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     address CHAR(42) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     custody_reference VARCHAR(191) NOT NULL,
+    chain_id SMALLINT UNSIGNED NOT NULL DEFAULT 97,
+    token_contract CHAR(42) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '0x0000000000000000000000000000000000000000',
     user_id BIGINT UNSIGNED NULL,
     assigned_at DATETIME(6) NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     PRIMARY KEY (id),
-    UNIQUE KEY uq_deposit_addresses_address (address),
+    UNIQUE KEY uq_deposit_addresses_address (chain_id, token_contract, address),
+    KEY ix_deposit_addresses_asset_user (chain_id, token_contract, user_id),
     UNIQUE KEY uq_deposit_addresses_custody_reference (custody_reference),
     KEY ix_deposit_addresses_user_id (user_id),
     KEY ix_deposit_addresses_unassigned (user_id, id),
@@ -205,6 +210,8 @@ CREATE TABLE deposits (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id BIGINT UNSIGNED NOT NULL,
     tx_hash CHAR(66) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    chain_id SMALLINT UNSIGNED NOT NULL DEFAULT 97,
+    token_contract CHAR(42) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '0x0000000000000000000000000000000000000000',
     log_index BIGINT UNSIGNED NOT NULL,
     address CHAR(42) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     amount DECIMAL(38,18) NOT NULL,
@@ -214,7 +221,8 @@ CREATE TABLE deposits (
     journal_id BIGINT UNSIGNED NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     PRIMARY KEY (id),
-    UNIQUE KEY uq_deposits_chain_event (tx_hash, log_index),
+    UNIQUE KEY uq_deposits_chain_event (chain_id, token_contract, tx_hash, log_index),
+    KEY ix_deposits_asset_scan (chain_id, token_contract, status, block_number),
     KEY ix_deposits_user_created (user_id, created_at),
     KEY ix_deposits_status_id (status, id),
     KEY ix_deposits_journal (journal_id),
@@ -438,6 +446,36 @@ CREATE TABLE system_settings (
     PRIMARY KEY (setting_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Server-only authenticated-encryption overrides. Contains no plaintext credentials.
+CREATE TABLE integration_overrides (
+    setting_key VARCHAR(100) NOT NULL PRIMARY KEY,
+    ciphertext TEXT NOT NULL,
+    updated_by BIGINT UNSIGNED NULL,
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT fk_integration_actor FOREIGN KEY (updated_by) REFERENCES admin_users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Initialized explicitly by the reviewed network upgrade, never by web requests.
+CREATE TABLE finance_assets (
+    chain_id SMALLINT UNSIGNED NOT NULL,
+    token_contract CHAR(42) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    legacy_marker TINYINT UNSIGNED NULL,
+    deposits_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    required_confirmations INT UNSIGNED NOT NULL DEFAULT 15,
+    scan_cursor BIGINT UNSIGNED NULL,
+    validated_fingerprint CHAR(64) CHARACTER SET ascii NULL,
+    validated_at DATETIME(6) NULL,
+    scheduler_seen_at DATETIME(6) NULL,
+    PRIMARY KEY (chain_id,token_contract),
+    UNIQUE KEY uq_legacy_test_asset (legacy_marker),
+    CONSTRAINT chk_asset_chain CHECK (chain_id IN (56,97)),
+    CONSTRAINT chk_asset_mainnet_token CHECK (chain_id=97 OR token_contract='0x55d398326f99059ff775485246999027b3197955'),
+    CONSTRAINT chk_asset_legacy CHECK (legacy_marker IS NULL OR (legacy_marker=1 AND chain_id=97)),
+    CONSTRAINT chk_asset_enabled CHECK (deposits_enabled IN (0,1)),
+    CONSTRAINT chk_asset_confirmations CHECK (required_confirmations BETWEEN 15 AND 100000),
+    CONSTRAINT chk_asset_cursor CHECK (scan_cursor IS NULL OR scan_cursor>0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE job_runs (
     name VARCHAR(64) NOT NULL,
     last_started_at DATETIME(6) NOT NULL,
@@ -451,6 +489,8 @@ CREATE TABLE job_runs (
 CREATE TABLE financial_notifications (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     event_key VARCHAR(191) NOT NULL,
+    chain_id SMALLINT UNSIGNED NOT NULL DEFAULT 97,
+    token_contract CHAR(42) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '0x0000000000000000000000000000000000000000',
     user_id BIGINT UNSIGNED NOT NULL,
     text TEXT NOT NULL,
     status ENUM('pending','sending','sent','failed','uncertain') NOT NULL DEFAULT 'pending',

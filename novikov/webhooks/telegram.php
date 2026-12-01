@@ -11,8 +11,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     exit;
 }
 try {
+    $db=Novikov\Database::connect();
+    $config=new Novikov\Integrations\Config($db);
     Novikov\Telegram\Update::authenticate(
-        getenv('TELEGRAM_WEBHOOK_SECRET') ?: '',
+        $config->get('TELEGRAM_WEBHOOK_SECRET'),
         $_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? ''
     );
 } catch (InvalidArgumentException) {
@@ -29,8 +31,8 @@ try {
 }
 try {
     $delivery = new Novikov\Telegram\WebhookDelivery(
-        Novikov\Database::connect(),
-        new Novikov\Telegram\Client(getenv('TELEGRAM_BOT_TOKEN') ?: '')
+        $db,
+        new Novikov\Telegram\Client($config->get('TELEGRAM_BOT_TOKEN'))
     );
     $result = $delivery->accept($update);
     if ($result['retry']) {

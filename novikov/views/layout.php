@@ -73,6 +73,7 @@ function nt_nav_routes(): array
         'referrals' => ['Referrals', 'chain'],
         'reports' => ['Reports', 'audit'],
         'settings' => ['Settings', 'key'],
+        'integrations' => ['Integrations', 'chain'],
         'staff' => ['Staff', 'lock'],
         'health' => ['Health', 'shield'],
     ];
@@ -98,6 +99,7 @@ function nt_workspace_start(string $page, ?array $admin, string $csrf, string $b
             <div class="nav-caption eyebrow">Workspace</div>
             <nav class="nav-items" aria-label="Main navigation">
                 <?php foreach (nt_nav_routes() as $route => [$label, $icon]): $active = $current === $route; ?>
+                    <?php if($route==='integrations'&&($admin['role']??'')!=='super_admin')continue; ?>
                 <a class="nav-item<?= $active ? ' active' : '' ?>" href="<?= nt_e(nt_url($base, $route)) ?>"<?= $active ? ' aria-current="page"' : '' ?>><?= nt_icon($icon) ?><?= nt_e($label) ?></a>
                 <?php endforeach; ?>
                 <?php if ($canAudit): ?>
@@ -107,10 +109,10 @@ function nt_workspace_start(string $page, ?array $admin, string $csrf, string $b
             <div class="sidebar-bottom">
                 <div class="environment">
                     <div class="eyebrow">Permitted network</div>
-                    <p>BSC testnet <span class="mono">/ 97</span></p>
+                    <p><?= nt_e($admin['network_label']??'BSC operations') ?> <span class="mono">/ <?= nt_e((string)($admin['chain_id']??'—')) ?></span></p>
                     <small>Test environment only</small>
                 </div>
-                <p class="sidebar-note">Audited operations.<br>BSC testnet only.</p>
+                <p class="sidebar-note">Audited operations.<br>Assets isolated by network.</p>
             </div>
         </aside>
         <div class="workspace">
