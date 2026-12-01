@@ -22,3 +22,11 @@ timeoutMs = 20000
 [nix]
 channel = "stable-25_05"
 packages = ["mysql80"]
+
+[userenv]
+
+[userenv.shared]
+BSC_CHAIN_ID = "97"
+BSC_RPC_URL = "https://bsc-prebsc-dataseed.bnbchain.org"
+BSC_RPC_VERIFY_URL = "https://bsc-testnet-rpc.publicnode.com"
+SIGNING_SERVICE_PROTOCOL = "novikov-v1"

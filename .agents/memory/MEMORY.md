@@ -7,3 +7,4 @@
 - [Financial-event boundary](financial-event-boundary.md) — trusted database-only callbacks; external effects need separate idempotent delivery.
 - [Administrator recovery boundary](admin-recovery-boundary.md) — complete recovery requires independent operator identity verification, not just an email address.
 - [Telegram hosting boundary](telegram-hosting-boundary.md) — Autoscale needs request-bound queue processing; registration and message delivery are separate activation steps.
+- [BSC RPC readiness](bsc-rpc-readiness.md) — chain 97 alone is insufficient; verify logs, block lookups and cross-provider block agreement before configuration.
