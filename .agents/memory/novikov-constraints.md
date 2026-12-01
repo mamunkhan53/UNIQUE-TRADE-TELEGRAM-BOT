@@ -14,6 +14,12 @@ The user initially required testnet-first development. On 2026-12-02 they explic
 
 **How to apply:** Build network isolation before activation: existing test-token credits must never become spendable real USDT. Keep withdrawals disabled until required mainnet signing and wallet configurations are validated. Preserve financial history and internal precision; never fabricate transactions, balances, KYC evidence or returns. Real-money investment activation was not requested. Missing credentials should not prevent independent implementation, but external readiness and actual live-transfer verification must not be claimed without evidence.
 
+When approving the network-isolation upgrade on 2026-12-02, the user stated: "There is no real data there. All data for test purpose" and explicitly waived a database backup for that upgrade.
+
+**Why:** The user asked to proceed without a backup because the existing records were test data.
+
+**How to apply:** This was a waiver for that upgrade, not permission to delete test history or an assumption that future database contents remain test-only.
+
 Continue development without repeated authorization requests for routine work.
 
 **Why:** The user said, "continue the development process. No need to ask too much authorization".

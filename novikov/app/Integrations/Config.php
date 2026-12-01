@@ -8,8 +8,29 @@ use Novikov\Blockchain\Rpc;
 
 final class Config
 {
-    private ?bool $schemaReady=null;
+    /** Request/PDO-local, short-lived cache of ciphertext only, never plaintext secrets. */
+    private static ?\WeakMap $snapshots=null;
     public function __construct(private PDO $db) {}
+
+    public static function forget(PDO $db): void
+    {
+        if(self::$snapshots!==null)unset(self::$snapshots[$db]);
+    }
+
+    private function snapshot(): array
+    {
+        self::$snapshots??=new \WeakMap();
+        $cached=self::$snapshots[$this->db]??null;
+        if($cached!==null&&$cached['expires']>microtime(true))return $cached;
+        $q=$this->db->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('integration_overrides','finance_assets')");
+        $ready=(int)$q->fetchColumn()===2;$overrides=[];
+        if($ready) {
+            $keys=array_keys(self::definitions());
+            $q=$this->db->prepare('SELECT setting_key,ciphertext FROM integration_overrides WHERE setting_key IN ('.implode(',',array_fill(0,count($keys),'?')).')');
+            $q->execute($keys);$overrides=$q->fetchAll(PDO::FETCH_KEY_PAIR);
+        }
+        return self::$snapshots[$this->db]=['migrated'=>$ready,'overrides'=>$overrides,'expires'=>microtime(true)+10];
+    }
 
     /** No arbitrary environment discovery: database, session and master keys are absent. */
     public static function definitions(): array
@@ -39,20 +60,15 @@ final class Config
 
     public function migrated(): bool
     {
-        if($this->schemaReady!==null)return $this->schemaReady;
-        $q=$this->db->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('integration_overrides','finance_assets')");
-        return $this->schemaReady=(int)$q->fetchColumn()===2;
+        return $this->snapshot()['migrated'];
     }
 
     public function get(string $name): string
     {
         $definition=self::definitions()[$name]??null;
         if (!$definition) throw new DomainException('Integration setting is not allowed.');
-        if ($this->migrated()) {
-            $q=$this->db->prepare('SELECT ciphertext FROM integration_overrides WHERE setting_key=?');
-            $q->execute([$name]); $value=$q->fetchColumn();
-            if ($value!==false) return Vault::open($name, $value);
-        }
+        $snapshot=$this->snapshot();
+        if(isset($snapshot['overrides'][$name]))return Vault::open($name,$snapshot['overrides'][$name]);
         $value=getenv($name);
         if (($value===false || $value==='') && $definition['fallback']!=='') $value=getenv($definition['fallback']);
         return $value===false || $value==='' ? $definition['default'] : $value;
@@ -107,6 +123,7 @@ final class Config
             $this->audit($actor,'integration_save',$name.' replaced; value withheld.');
             $this->db->commit();
         } catch(\Throwable $e) { if($this->db->inTransaction())$this->db->rollBack(); throw $e; }
+        finally {self::forget($this->db);}
     }
 
     public function reset(string $name, int $actor): void
@@ -119,6 +136,7 @@ final class Config
             $this->audit($actor,'integration_reset',$name.' restored to environment fallback; value withheld.');
             $this->db->commit();
         } catch(\Throwable $e) { if($this->db->inTransaction())$this->db->rollBack(); throw $e; }
+        finally {self::forget($this->db);}
     }
 
     private function invalidate(string $name): void
@@ -135,14 +153,13 @@ final class Config
 
     public function fields(): array
     {
-        $out=[];
+        $out=[];$snapshot=$this->snapshot();
         foreach(self::definitions() as $name=>$d) {
-            $overridden=false;
-            if($this->migrated()){$q=$this->db->prepare('SELECT 1 FROM integration_overrides WHERE setting_key=?');$q->execute([$name]);$overridden=(bool)$q->fetchColumn();}
+            $overridden=isset($snapshot['overrides'][$name]);
             try {$value=$this->get($name);$configured=$value!=='';}catch(DomainException){$value='';$configured=$overridden;}
             $field=['key'=>$name,'label'=>$d['label'],'group'=>$d['group'],'sensitive'=>$d['sensitive'],
                 'type'=>$d['sensitive']?'password':'text','value'=>$d['sensitive']?'':$value,'configured'=>$configured,
-                'source'=>$overridden?'override':($configured?'environment':'missing'),'editable'=>true,
+                'source'=>$overridden?'override':($configured?(($d['default']!==''&&$value===$d['default']&&!getenv($name))?'default':'environment'):'missing'),'editable'=>true,
                 'help'=>$d['sensitive']?'Write-only replacement. Leave blank to retain the current value.':'Server-validated configuration.'];
             if($name==='ACTIVE_BSC_CHAIN'){$field['type']='select';$field['options']=['97'=>'BSC testnet — valueless assets','56'=>'BSC mainnet — real BEP-20 USDT'];}
             $out[]=$field;

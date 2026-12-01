@@ -90,7 +90,7 @@ final class SchemaUpgrade
             $this->db->prepare('INSERT IGNORE INTO finance_assets(chain_id,token_contract) VALUES (56,?)')->execute([Asset::MAINNET_USDT]);
             (new Config($this->db))->audit(null,'network_schema_upgrade','Explicit additive network/asset isolation upgrade; historical test ledger untouched; mainnet disabled by default.');
             return ['legacy_chain'=>97,'mainnet_chain'=>56,'legacy_ledger_rewritten'=>false,'mainnet_enabled_by_upgrade'=>false];
-        } finally {$this->db->query("SELECT RELEASE_LOCK('novikov:network-upgrade')");}
+        } finally {Config::forget($this->db);$this->db->query("SELECT RELEASE_LOCK('novikov:network-upgrade')");}
     }
 
     private function index(string $table,string $name,array $columns,bool $unique=true): void
@@ -107,6 +107,7 @@ final class SchemaUpgrade
     public function rollback(): void
     {
         if(!(new Config($this->db))->migrated())return;
+        Config::forget($this->db);
         $legacy=$this->db->query('SELECT token_contract FROM finance_assets WHERE legacy_marker=1')->fetchColumn();
         if(!$legacy)throw new DomainException('Missing legacy binding; downgrade refused.');
         if((int)$this->db->query('SELECT COUNT(*) FROM integration_overrides')->fetchColumn()>0)

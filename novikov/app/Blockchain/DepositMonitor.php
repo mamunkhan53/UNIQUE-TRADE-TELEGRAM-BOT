@@ -22,7 +22,8 @@ final class DepositMonitor
                 ->execute([$name]);
             $state=$asset->state($this->db);
             if(!(bool)$state['deposits_enabled']) {
-                $result=['chain_id'=>$asset->chainId,'status'=>'disabled','scheduler_heartbeat'=>$scheduler,'message'=>'Scheduler observed; deposits remain disabled. No balances were credited.'];
+                $result=['chain_id'=>$asset->chainId,'status'=>'disabled','scheduler_heartbeat'=>$scheduler,
+                    'message'=>$scheduler?'Scheduler observed; deposits remain disabled. No balances were credited.':'Intake remains disabled. This manual run recorded no scheduler heartbeat and credited no balances.'];
             } else {
                 $windows=[];
                 for($n=0;$n<$passes && microtime(true)<$deadline-2;$n++) {

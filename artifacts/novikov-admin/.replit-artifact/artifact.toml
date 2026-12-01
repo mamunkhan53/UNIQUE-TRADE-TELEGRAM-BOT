@@ -1,7 +1,7 @@
 kind = "web"
 previewPath = "/"
 title = "Unique Trade Admin"
-description = "PHP and Bootstrap administrator console, testnet-only foundation."
+description = "PHP and Bootstrap administrator console with isolated BSC deposit networks and secured integration settings."
 version = "1.0.0"
 id = "artifacts/novikov-admin"
 router = "path"

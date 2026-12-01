@@ -6,6 +6,8 @@ use DomainException;
 
 final class Operations
 {
+    private bool $assetResolved=false;
+    private ?\Novikov\Blockchain\Asset $assetContext=null;
     public const ROUTES=['users','packages','investments','deposits','withdrawals','transactions','referrals','reports','settings','integrations','staff','health'];
     public function __construct(private PDO $db,private array $admin) {}
     public function data(string $route,string $search,int $page,?int $editId=null):array
@@ -37,7 +39,10 @@ final class Operations
         $sql="SELECT $columns FROM $from";
         $params=[];
         if($search!=='') { $sql.=" WHERE (CAST($matchA AS CHAR) LIKE ? OR CAST($matchB AS CHAR) LIKE ? OR CAST($order AS CHAR) LIKE ?)"; $params=['%'.$search.'%','%'.$search.'%','%'.$search.'%']; }
-        if($route==='reports')$sql.=' GROUP BY a.id,a.code,a.user_id,a.normal_side';
+        if($route==='reports') {
+            $sql.=' GROUP BY a.id,a.code,a.user_id,a.normal_side';
+            if((new \Novikov\Integrations\Config($this->db))->migrated())$sql.=',a.chain_id,a.token_contract';
+        }
         $sql.=" ORDER BY $order DESC LIMIT 26 OFFSET ".(($page-1)*25);
         $q=$this->db->prepare($sql);$q->execute($params);$rows=$q->fetchAll();
         $editPackage=null;
@@ -83,7 +88,9 @@ final class Operations
     }
     private function asset(): ?\Novikov\Blockchain\Asset
     {
-        try{return \Novikov\Blockchain\Asset::active($this->db);}catch(\Throwable){return null;}
+        if($this->assetResolved)return $this->assetContext;
+        $this->assetResolved=true;
+        try{return $this->assetContext=\Novikov\Blockchain\Asset::active($this->db);}catch(\Throwable){return null;}
     }
     private function scope(string $alias): string
     {

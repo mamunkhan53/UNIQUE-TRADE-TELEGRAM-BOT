@@ -59,7 +59,7 @@ final class Integrations
         if($action==='network_select'){$this->config->save('ACTIVE_BSC_CHAIN',$input['chain_id']??'',$actor);return;}
         if(!$this->config->migrated())throw new DomainException('Apply the explicit network isolation upgrade first.');
         $asset=Asset::active($this->db);
-        if($action==='network_validate'){$this->validate($asset);return;}
+        if($action==='network_validate'){$this->validateNetwork($asset);return;}
         if($action==='deposit_policy_save'){$this->policy($asset,$input);return;}
         if($action==='monitor_run') {
             $result=(new DepositMonitor($this->db))->run($asset,2,20,false);
@@ -76,7 +76,8 @@ final class Integrations
         throw new DomainException('Unsupported integration action.');
     }
 
-    private function validate(Asset $asset): void
+    /** Trusted operator CLI can validate an inactive profile without selecting or enabling it. */
+    public function validateNetwork(Asset $asset): void
     {
         try {
             [$a,$b]=$asset->endpoints($this->db);$fingerprint=$asset->fingerprint($this->db);
