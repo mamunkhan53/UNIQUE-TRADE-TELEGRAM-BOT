@@ -6,3 +6,4 @@
 - [MySQL DDL check constraints](mysql-ddl-checks.md) — MySQL rejects checks on auto-increment IDs and columns used by SET NULL foreign keys.
 - [Financial-event boundary](financial-event-boundary.md) — trusted database-only callbacks; external effects need separate idempotent delivery.
 - [Administrator recovery boundary](admin-recovery-boundary.md) — complete recovery requires independent operator identity verification, not just an email address.
+- [Telegram hosting boundary](telegram-hosting-boundary.md) — Autoscale needs request-bound queue processing; registration and message delivery are separate activation steps.
